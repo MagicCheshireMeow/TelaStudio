@@ -438,7 +438,9 @@ fn build_http_client(timeout: Duration) -> Result<reqwest::Client, String> {
     let builder = reqwest::Client::builder()
         .user_agent(format!("TelaStudio/{}", crate::build_version::SEMVER_VERSION))
         .connect_timeout(Duration::from_secs(10))
-        .timeout(timeout);
+        .timeout(timeout)
+        // Release 资产会 302 到带签名的临时地址，禁用长连接复用避免复用失效连接导致发送失败。
+        .pool_max_idle_per_host(0);
     #[cfg(test)]
     let builder = builder.no_proxy();
     builder
@@ -561,10 +563,28 @@ fn set_progress(state: &AppState, downloaded: u64, total: u64, phase: &str) {
     }
 }
 
+const DOWNLOAD_RETRIES: u32 = 3;
+
 async fn fetch_text(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<String, String> {
     if !is_allowed_download_url(url) {
         return Err("校验文件下载地址不受信任".to_string());
     }
+    let mut last_err = String::new();
+    for attempt in 1..=DOWNLOAD_RETRIES {
+        match fetch_text_once(client, url, max_bytes).await {
+            Ok(text) => return Ok(text),
+            Err(e) => {
+                last_err = e;
+                if attempt < DOWNLOAD_RETRIES {
+                    tokio::time::sleep(Duration::from_millis(600 * attempt as u64)).await;
+                }
+            }
+        }
+    }
+    Err(last_err)
+}
+
+async fn fetch_text_once(client: &reqwest::Client, url: &str, max_bytes: usize) -> Result<String, String> {
     let resp = client
         .get(url)
         .timeout(CHECKSUM_TIMEOUT)
@@ -606,6 +626,43 @@ async fn download_asset_verified(
     if !is_allowed_download_url(url) {
         return Err("下载地址不在受信任仓库范围".to_string());
     }
+    let mut last_err = String::new();
+    for attempt in 1..=DOWNLOAD_RETRIES {
+        match download_asset_verified_once(
+            state,
+            client,
+            url,
+            dest,
+            expected_size,
+            max_bytes,
+            base_downloaded,
+            total,
+        )
+        .await
+        {
+            Ok(res) => return Ok(res),
+            Err(e) => {
+                last_err = e;
+                if attempt < DOWNLOAD_RETRIES {
+                    set_progress(state, base_downloaded, total, "downloading");
+                    tokio::time::sleep(Duration::from_millis(700 * attempt as u64)).await;
+                }
+            }
+        }
+    }
+    Err(last_err)
+}
+
+async fn download_asset_verified_once(
+    state: &AppState,
+    client: &reqwest::Client,
+    url: &str,
+    dest: &Path,
+    expected_size: u64,
+    max_bytes: u64,
+    base_downloaded: u64,
+    total: u64,
+) -> Result<(u64, String), String> {
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent)
             .await
