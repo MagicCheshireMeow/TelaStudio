@@ -1,0 +1,33 @@
+  <aside class="hw-dock" id="hwDock" aria-label="硬件监控">
+    <button type="button" class="hw-dock-toggle" id="hwDockToggle" onclick="toggleHwDock()" title="折叠硬件监控" aria-expanded="true" aria-disabled="false">
+      <span class="hw-dock-arrow" id="hwDockArrow" data-i18n-skip>›</span>
+      <span class="hw-dock-mini" id="hwDockMini" data-i18n-skip>--</span>
+    </button>
+    <div class="hw-dock-panel">
+      <div class="hw-dock-hd">
+        <span class="hw-dock-title"><span class="dot" id="hwDockDot"></span><span>硬件监控</span></span>
+        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;min-height:22px;" onclick="toggleHwDock()">收起</button>
+      </div>
+      <div class="hw-dock-list">
+        <div class="hw-meter">
+          <div class="hw-m-top"><span class="hw-k">GPU</span><span class="hw-val" id="hwGpu">--</span></div>
+          <div class="hw-track"><div class="hw-fill hw-fill-gpu" id="hwGpuBar"></div></div>
+        </div>
+        <div class="hw-meter">
+          <div class="hw-m-top"><span class="hw-k">VRAM</span><span class="hw-val" id="hwVram">--</span></div>
+          <div class="hw-track"><div class="hw-fill hw-fill-vram" id="hwVramBar"></div></div>
+        </div>
+        <div class="hw-meter">
+          <div class="hw-m-top"><span class="hw-k">CPU</span><span class="hw-val" id="hwCpu">--</span></div>
+          <div class="hw-track"><div class="hw-fill hw-fill-cpu" id="hwCpuBar"></div></div>
+        </div>
+        <div class="hw-meter">
+          <div class="hw-m-top"><span class="hw-k">RAM</span><span class="hw-val" id="hwRam">--</span></div>
+          <div class="hw-track"><div class="hw-fill hw-fill-ram" id="hwRamBar"></div></div>
+        </div>
+      </div>
+      <div class="hw-dock-foot">
+        <span class="hw-run empty" id="hwRun" title=""></span>
+      </div>
+    </div>
+  </aside>

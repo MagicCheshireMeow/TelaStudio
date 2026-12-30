@@ -1,0 +1,772 @@
+<!-- ========================================================================= -->
+<!-- WORKSPACE A: BEGINNER MODE                                                -->
+<!-- ========================================================================= -->
+<div class="b-layout" id="beginnerView">
+  <div class="stack">
+
+    <!-- Compact Hardware & Model Match Card -->
+    <div class="card" style="padding:12px 15px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:700;" id="bMatchTitle">正在读取本机配置...</div>
+        <div class="sub" id="bMatchSub">Tela 50 层按块流式 · 小显存也能跑原版模型</div>
+      </div>
+      <button class="btn btn-sm btn-blue" onclick="openModal('modelsModal')">选 / 下模型</button>
+    </div>
+
+    <!-- ===== BEGINNER: SWAP ===== -->
+    <div id="b-swap" class="stack">
+      <div class="card">
+        <div class="step-hd"><div class="step-t"><span class="step-n">1</span>选模式并上传素材</div></div>
+        <div class="seg" id="bSwapEngineSeg" style="margin-bottom:10px;">
+          <button class="seg-item active" data-val="ref2va" onclick="setSwapEngine('ref2va')">Ref2VA 经典换人</button>
+          <button class="seg-item" data-val="viggle_swap" onclick="setSwapEngine('viggle_swap')">Viggle 换人 (6步)</button>
+          <button class="seg-item" data-val="viggle_edit" onclick="setSwapEngine('viggle_edit')">Viggle 视频编辑</button>
+        </div>
+        <div class="g2">
+          <div class="stack" style="gap:5px;">
+            <div class="drop" id="bSwapRoleDrop" onclick="pickFile('swapRole')">
+              <div class="swatch swatch--role" data-i18n-key="badge.character">角色</div>
+              <div style="font-size:13px;font-weight:600;">新角色照片</div>
+              <div class="sub">正面全身 / 半身清晰照</div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="openAssetPicker('swapRole')">从素材库选择</button>
+          </div>
+          <div class="stack" style="gap:5px;">
+            <div class="drop" id="bSwapVidDrop" onclick="pickFile('swapVid')">
+              <div class="swatch swatch--video">视频</div>
+              <div style="font-size:13px;font-weight:600;">原动作视频</div>
+              <div class="sub">MP4 / MOV</div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="openAssetPicker('swapVid')">从素材库选择</button>
+          </div>
+        </div>
+        <div id="bSwapExtraWrap" class="hidden" style="margin-top:9px;">
+          <div class="lbl" style="margin-bottom:5px;"><span>追加关键帧 / 参考图（多帧锚定时用）</span><span style="display:inline-flex;gap:6px;"><button class="btn btn-sm" onclick="pickFile('swapExtra')">+ 追加参考图</button><button type="button" class="btn btn-sm" onclick="openAssetPicker('swapExtra')">从素材库选择</button></span></div>
+          <div class="ref-list" id="bSwapExtraList"></div>
+        </div>
+        <details class="adv-fold">
+          <summary><span>RefMod 角色 / 场景模块（可选）</span><span class="sub">挂载已有模块或新建</span></summary>
+          <div style="margin-top:9px;">
+            <div class="refmod-bar">
+              <span class="badge b-blue">RefMod</span>
+              <select id="bsRefmodSel" style="flex:1;background:var(--surface);padding:5px 8px;font-size:12px;"></select>
+              <button type="button" class="btn btn-sm" onclick="addRefmodFromSelect('swap','bsRefmodSel')">+ 挂载</button>
+              <button type="button" class="btn btn-sm btn-blue" onclick="openRefmodModal('swap')">新建</button>
+              <button type="button" class="btn btn-sm" onclick="deleteSelectedRefmod('bsRefmodSel')" title="从磁盘永久删除当前选中的 RefMod 文件">删除</button>
+            </div>
+            <div class="pill-row" id="bsRefmodList" style="margin-top:6px;"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card prompt-card stack" style="gap:10px;">
+        <div class="step-hd" style="margin-bottom:0;">
+          <div class="step-t"><span class="step-n">2</span><span id="bSwapStep2Title">告诉 AI 怎么换</span></div>
+          <div style="display:flex;gap:5px;align-items:center;">
+            <button type="button" class="btn btn-sm" onclick="openPromptGuideModal('swap')">提示词参考</button>
+            <button type="button" class="btn btn-sm btn-blue" id="bSwapWatchPromptBtn" onclick="aiWatchSwapPrompt(this)">AI 看片写词</button>
+          </div>
+        </div>
+        <div id="bSwapRef2vaFields" class="stack" style="gap:10px;">
+          <div>
+            <div class="lbl">原视频里要换掉谁 <span class="sub">单人可留空</span></div>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="bSwapTarget" placeholder="如：中间穿白衬衫的男生（单人镜头留空）" oninput="syncSwapField('target', this.value)" />
+              <button type="button" class="btn btn-sm" id="bSwapDetectCutsBtn" onclick="detectSwapGuideCuts()">检测切镜</button>
+              <button class="btn btn-sm btn-blue" onclick="aiAnalyzeSwap('video', this)">AI 识别</button>
+            </div>
+            <div class="sub" id="bSwapShotNote" style="margin-top:4px;"></div>
+          </div>
+          <div>
+            <div class="lbl">换成什么样的角色</div>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="bSwapRoleDesc" placeholder="简述性别、发型、服饰等核心外观" oninput="syncSwapField('role', this.value)" />
+              <button class="btn btn-sm btn-blue" onclick="aiAnalyzeSwap('role', this)">AI 识别</button>
+            </div>
+          </div>
+          <div>
+            <div class="lbl">场景 / 动作 / 镜头预写指导（可选）</div>
+            <input type="text" id="bSwapSceneNote" placeholder="例如：镜头缓慢推近，女主先低头再抬眼，窗外雨夜" oninput="syncSwapField('sceneNote', this.value)" />
+          </div>
+          <div class="seg" id="bSwapCharSeg">
+            <button class="seg-item active" data-val="realistic" onclick="setSwapCharType('realistic')">真人写实</button>
+            <button class="seg-item" data-val="cartoon_3d" onclick="setSwapCharType('cartoon_3d')">3D 卡通 / Q版</button>
+            <button class="seg-item" data-val="anime" onclick="setSwapCharType('anime')">二次元动漫</button>
+          </div>
+          <label style="font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="bSwapTurn" onchange="syncSwapField('turn', this.checked)" /> 角色参考图是三视图 / 多角度设定图
+          </label>
+        </div>
+        <div id="bSwapEditFields" class="hidden">
+          <div class="lbl"><span>描述要修改的内容（如移除物体、换景、局部修改）</span><button type="button" class="btn btn-sm btn-blue" onclick="aiPolishSwap(this)">AI 写词 / 扩写</button></div>
+          <textarea id="bSwapEditPrompt" class="prompt-input" rows="5" placeholder="例如：移除山坡上的风力发电机，保持天空光线与镜头运动不变..." oninput="syncSwapField('customPrompt', this.value)" onblur="captureDraftPrompt('swap', this.value)"></textarea>
+          <details class="ph-fold" data-prompt-kind="swap">
+            <summary><span class="ph-sum-l">提示词复用 <span class="sub mono ph-cnt"></span></span><button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;" onclick="event.preventDefault();event.stopPropagation();saveCurrentPrompt('swap', this)">+ 保存当前</button></summary>
+            <div class="ph-body"></div>
+          </details>
+        </div>
+        <div id="bSwapPinsRow" class="hidden">
+          <div class="lbl"><span>关键帧锚定 (<code class="mono">--pins</code>，可选)</span><span class="sub">留空 = 三视图自由换人</span></div>
+          <input type="text" class="mono" id="bSwapPins" placeholder="留空，或填帧号如 12,184 / none,0" oninput="syncSwapField('pins', this.value)" />
+          <div class="field-hint" id="bSwapPinsHint"></div>
+        </div>
+      </div>
+
+      <div class="card stack" style="gap:11px;">
+        <div class="step-hd" style="margin-bottom:0;"><div class="step-t"><span class="step-n">3</span>画幅、时长与画质</div></div>
+        <div class="group-cap">基础输出</div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">输出比例</div>
+            <select id="bSwapAspect" onchange="syncSwapField('aspect', this.value)">
+              <option value="auto">自动匹配原视频</option>
+              <option value="9:16">9:16 竖屏</option>
+              <option value="16:9">16:9 横屏</option>
+              <option value="21:9">21:9 超宽屏</option>
+              <option value="3:4">3:4 竖版</option>
+              <option value="4:3">4:3 横版</option>
+              <option value="1:1">1:1 方形</option>
+              <option value="custom">自定义分辨率 (W×H)...</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl">清晰度档位 <span class="sub mono" id="bSwapPxLbl">0.98MP</span></div>
+            <select id="bSwapMp" onchange="syncSwapField('mp', this.value)">
+              
+              <option value="0.1">0.1 MP (草稿 · v0.5.2)</option><option value="0.38">0.38 MP (Viggle 480p)</option>
+              <option value="0.4">0.4 MP (极速)</option>
+              <option value="0.5">0.5 MP (流畅)</option>
+              <option value="0.57">0.57 MP (Viggle 标清)</option>
+              <option value="0.7">0.7 MP (均衡)</option>
+              <option value="0.98" selected>0.98 MP (标准高清)</option>
+              <option value="1.5">1.5 MP (超清)</option>
+              <option value="2.0">2.0 MP (官方上限)</option>
+            </select>
+          </div>
+        </div>
+        <div class="g2 hidden" id="bSwapCustomSizeRow">
+          <div>
+            <div class="lbl">自定义宽高 (32px对齐)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="number" class="mono" id="bSwapCustomW" value="736" min="256" max="2560" step="32" oninput="syncCustomSize('swap','w',this.value)" onchange="syncCustomSize('swap','w',this.value,{align:true})" />
+              <span class="sub mono">×</span>
+              <input type="number" class="mono" id="bSwapCustomH" value="1312" min="256" max="2560" step="32" oninput="syncCustomSize('swap','h',this.value)" onchange="syncCustomSize('swap','h',this.value,{align:true})" />
+              <button type="button" class="btn btn-sm" onclick="flipCustomSize('swap')" title="横竖宽高对调">⇄</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <span class="sub mono" id="bSwapCustomSizeLbl">736x1312 · 0.97MP</span>
+          </div>
+        </div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">换人时长</div>
+            <select id="bSwapDur" onchange="syncSwapField('dur', this.value)">
+              <option value="preview_5s">先试 5 秒（推荐）</option>
+              <option value="full">完整原视频（不限时长）</option>
+            </select>
+          </div>
+          <div id="bSwapStartWrap">
+            <div class="lbl">试片起始秒</div>
+            <input type="number" class="mono" id="bSwapStart" value="0" step="0.5" min="0" oninput="syncSwapField('start', this.value)" />
+          </div>
+        </div>
+        <details class="adv-fold">
+          <summary><span>高级设置</span><span class="sub">原片柔化 · LoRA · 潜空间二采 · 像素超分（默认关闭）</span></summary>
+          <div class="stack" style="gap:11px;margin-top:10px;">
+        <div class="g2 g2-align" id="bSwapOptsRow">
+          <div id="bSwapBlurWrap">
+            <div class="lbl">原片防残留柔化</div>
+            <select id="bSwapBlur" title="不柔化时只编码一次" onchange="syncSwapField('blur', this.value)">
+              <option value="none">不柔化 (推荐，单次编码)</option>
+              <option value="head_only">仅头部柔化</option>
+              <option value="full_body">全身柔化</option>
+            </select>
+          </div>
+          <div id="bSwapLoraWrap">
+            <div class="lbl">切换 LoRA（加速 / 风格）</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="bSwapLora" onchange="syncSwapField('lora', this.value)" style="flex:1;"></select>
+              <input type="number" id="bSwapLoraStr" class="mono" value="1.0" step="0.1" min="0" max="2.0" style="width:66px;" title="LoRA 强度" oninput="syncSwapField('loraStr', this.value)" />
+            </div>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <div class="lbl" style="margin:0;">潜空间二采 (<code class="mono">SelfLift</code> · 默认关闭)</div>
+            <span class="badge b-blue mono" id="bSwapLuRes"></span>
+          </div>
+          <select id="bSwapLatentUpscaler" onchange="syncLatentUpscale('swap', 'latentUpscaler', this.value)">
+            <option value="off">关闭（标准单段直出）</option>
+            <option value="3d_conv_v1">H3 3D-Conv v1 · 2× 潜空间二采（自然通用）</option>
+            <option value="lms_v01">H3 LMS v0.1 · 2× 潜空间二采（锐度增强）</option>
+          </select>
+          <div id="bSwapLuBindHint" class="sub hidden" style="margin-top:4px;"></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <div class="lbl" style="margin:0;">生成后像素超分 (<code class="mono">--upscaler</code>)</div>
+            <span class="badge b-blue mono" id="bSwapUpRes"></span>
+          </div>
+          <select id="bSwapUpscaler" onchange="syncChainedUpscale('swap', 'upscaler', this.value)">
+            <option value="off">关闭（直出原分辨率）</option>
+            <option value="relayvsr">RelayVSR ×2 极速超分 (~3s)</option>
+            <option value="relayvsr-x4">RelayVSR ×4 极速超分 (~4s)</option>
+            <option value="seedvr2-3b">SeedVR2 3B ×2 质感超分</option>
+            <option value="seedvr2-7b">SeedVR2 7B Sharp ×2 旗舰锐度</option>
+          </select>
+        </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ===== BEGINNER: VIDEO GEN ===== -->
+    <div id="b-video" class="stack hidden">
+      <div class="card">
+        <div class="step-hd"><div class="step-t"><span class="step-n">1</span>选玩法与素材</div></div>
+        <div class="seg" id="bVidSubSeg" style="margin-bottom:6px;">
+          <button class="seg-item active" data-val="standard" onclick="setVidSubmode('standard')">文生 / 单图</button>
+          <button class="seg-item" data-val="multiref" onclick="setVidSubmode('multiref')">多参合拍</button>
+          <button class="seg-item" data-val="fl2va" onclick="setVidSubmode('fl2va')">首尾帧</button>
+          <button class="seg-item" data-val="inpaint" onclick="setVidSubmode('inpaint')">局部重绘</button>
+          <button class="seg-item" data-val="shots" onclick="setVidSubmode('shots')">故事板</button>
+          <button class="seg-item" data-val="dub" onclick="setVidSubmode('dub')">无损配音</button>
+          <button class="seg-item" data-val="extend" onclick="setVidSubmode('extend')">音画续写</button>
+        </div>
+        <div class="sub" id="bVidSubmodeHint" style="margin-bottom:8px;">适用：纯文生视频，或单张参考图延展生成（I2VA）。</div>
+        <div id="bv-dub-box" class="stack hidden" style="gap:8px;">
+          <div class="drop" id="bVidDubDrop" onclick="pickFile('vidDub')">
+            <div style="font-weight:600;">拖入待配音原视频（--dub）</div>
+            <div class="sub" id="bVidDubName" data-default="画面无损复用，仅生成新音轨；需 tela v0.5.21+">画面无损复用，仅生成新音轨；需 tela v0.5.21+</div>
+          </div>
+          <div class="sub">音轨模式：AI 生成（none / forced 全段保留原声与无损配音互斥）</div>
+        </div>
+        <div id="bv-extend-box" class="stack hidden" style="gap:8px;">
+          <div class="drop" id="bVidExtendDrop" onclick="pickFile('vidExtend')">
+            <div style="font-weight:600;">拖入前续视频片段（--extend）</div>
+            <div class="sub" id="bVidExtendName" data-default="在片尾无缝续写；需 tela v0.5.21+">在片尾无缝续写；需 tela v0.5.21+</div>
+          </div>
+          <div class="g3">
+            <label>续写帧数 <input type="number" id="bVidExtFrames" min="0" value="0" onchange="state.video.extendFrames=Math.max(0,Math.round(Number(this.value)||0))"></label>
+            <label>起点帧 <input type="number" id="bVidExtAt" value="" placeholder="默认片尾" onchange="state.video.extendAt=this.value===''?null:Math.round(Number(this.value)||0)"></label>
+            <label class="chk"><input type="checkbox" id="bVidExtNoAudio" onchange="state.video.extendNoAudio=this.checked"> 静音续写</label>
+            <label class="chk"><input type="checkbox" id="bVidExtSoft" onchange="state.video.extendSoft=this.checked"> 软引导(:soft)</label>
+          </div>
+          <div class="g2">
+            <label>续写锚点
+              <select id="bVidExtAnchor" onchange="syncExtendAnchor(this.value)">
+                <option value="auto">自动（按片段类型）</option>
+                <option value="head">头部（:head）</option>
+                <option value="tail">尾部（:tail）</option>
+              </select>
+            </label>
+            <label>前缀噪声增强 <input type="number" id="bVidExtPrefixNoise" min="0" max="0.5" step="0.01" placeholder="0 ~ 0.5，0 关闭" onchange="syncExtendPrefixNoise(this.value)"></label>
+          </div>
+        </div>
+        <div id="bv-std-box">
+          <div class="stack" style="gap:5px;">
+            <div class="drop" id="bVidRefDrop" onclick="pickFile('vidSingle')">
+              <div style="font-size:13px;font-weight:600;">拖入首帧参考图（可选）</div>
+              <div class="sub">留空即纯文字生成有声视频</div>
+            </div>
+            <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidSingle')">从素材库选择</button>
+          </div>
+        </div>
+        <div id="bv-multi-box" class="hidden">
+          <div class="drop" onclick="pickFile('vidMulti')">
+            <div style="font-size:13px;font-weight:600;">+ 添加参考素材（最多 9 图 / 16 视频 / 16 音频）</div>
+            <div class="sub">支持 &lt;Picture 1..N&gt; / &lt;Video 1..K&gt; / &lt;Audio 1..N&gt;</div>
+          </div>
+          <div style="margin-top:5px;"><button type="button" class="btn btn-sm" onclick="openAssetPicker('vidMulti')">从素材库选择</button></div>
+          <div class="ref-list" id="bVidMultiList"></div>
+        </div>
+        <div id="bv-fl-box" class="g2 hidden">
+          <div class="stack" style="gap:5px;">
+            <div class="drop" id="bVidFirstDrop" onclick="pickFile('vidFirst')"><div style="font-weight:600;">起始首帧图</div><div class="sub">画面起点</div></div>
+            <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidFirst')">从素材库选择</button>
+          </div>
+          <div class="stack" style="gap:5px;">
+            <div class="drop" id="bVidLastDrop" onclick="pickFile('vidLast')"><div style="font-weight:600;">结束尾帧图</div><div class="sub">画面终点</div></div>
+            <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidLast')">从素材库选择</button>
+          </div>
+        </div>
+        <div id="bv-inp-box" class="stack hidden" style="gap:8px;">
+          <div class="g2">
+            <div class="stack" style="gap:5px;">
+              <div class="drop" id="bVidCanvasDrop" onclick="pickFile('vidCanvas')"><div style="font-weight:600;">原视频底板 (--canvas)</div><div class="sub">自动保留原视频音轨</div></div>
+              <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidCanvas')">从素材库选择</button>
+            </div>
+            <div class="drop" id="bVidMaskDrop" onclick="pickFile('vidMask')"><div style="font-weight:600;">黑白遮罩 (--mask)</div><div class="sub">白=重绘 · 黑=保留 · 可选</div></div>
+          </div>
+          <div class="inp-ctrl-row">
+            <label>重绘强度 <input type="number" class="mono" id="bvDenoise" value="0.85" min="0.05" max="1" step="0.05" style="width:62px;" oninput="syncInpaintField('video','denoise',this.value)" /></label>
+            <label>膨胀 <input type="number" class="mono" id="bvMaskGrow" value="0" min="0" max="64" style="width:52px;" oninput="syncInpaintField('video','maskGrow',this.value)" /></label>
+            <label>羽化 <input type="number" class="mono" id="bvMaskFeather" value="8" min="0" max="64" style="width:52px;" oninput="syncInpaintField('video','maskFeather',this.value)" /></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="bvMaskInv" onchange="syncInpaintField('video','maskInvert',this.checked)" /> 反选</label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--blue);font-weight:600;"><input type="checkbox" id="bvFacefix" onchange="syncInpaintField('video','facefix',this.checked)" /> 局部精修</label>
+          </div>
+        </div>
+        <div id="bv-shots-box" class="stack hidden" style="gap:8px;">
+          <div class="seg shots-mode-seg" id="bShotsModeSeg">
+            <button type="button" class="seg-item active" data-val="frames" onclick="setShotsMode('frames')">首尾帧 + 文字切镜</button>
+            <button type="button" class="seg-item" data-val="refmod" onclick="setShotsMode('refmod')">场景多图打包 (RefMod)</button>
+          </div>
+          <div class="shots-submode-tip" id="bShotsModeTip">每镜用文字描述切镜，可单独指定该镜首/尾帧或勾选承接上一镜。</div>
+          <div class="g2 shots-top-frames" id="bShotsTopFrames">
+            <div class="stack" style="gap:5px;">
+              <div class="drop" id="bShotFirstDrop" onclick="pickFile('vidFirst')"><div style="font-weight:600;">开场起步首帧</div><div class="sub">可选 · 默认接力起点</div></div>
+              <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidFirst')">从素材库选择</button>
+            </div>
+            <div class="stack" style="gap:5px;">
+              <div class="drop" id="bShotLastDrop" onclick="pickFile('vidLast')"><div style="font-weight:600;">最终收尾尾帧</div><div class="sub">可选 · 末镜收尾图</div></div>
+              <button type="button" class="btn btn-sm" onclick="openAssetPicker('vidLast')">从素材库选择</button>
+            </div>
+          </div>
+          <div id="bVidShotsList" class="stack" style="gap:7px;"></div>
+          <label style="font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="bShotsFollowFirst" checked onchange="syncShotsFollowFirst(this.checked)" />
+            <span>后续镜头统一跟随第 1 镜采样设置（避免第 2 镜起退回 25 步原生去噪）</span>
+          </label>
+          <label style="font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="bShotsSplitExport" onchange="syncShotsSplitExport(this.checked)" />
+            <span>整条连拍后自动拆分导出单镜文件</span>
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-blue" onclick="addShotCard()">+ 添加一镜</button>
+            <button type="button" class="btn btn-sm" onclick="triggerStoryboardDetectCuts()">识别视频切镜</button>
+            <button type="button" class="btn btn-sm" onclick="importShotsJsonDialog()">导入 JSON</button>
+            <button type="button" class="btn btn-sm btn-blue hidden" id="bBtnConcatShots" onclick="concatRenderedShots()">拼接已出分镜</button>
+          </div>
+        </div>
+        <div id="bVidRefmodWrap" style="margin-top:8px;">
+          <details class="adv-fold">
+            <summary><span>RefMod 角色 / 场景模块（可选）</span><span class="sub">挂载已有模块或新建</span></summary>
+            <div style="margin-top:8px;">
+              <div class="refmod-bar">
+                <span class="badge b-blue">RefMod</span>
+                <select id="bvRefmodSel" style="flex:1;background:var(--surface);padding:5px 8px;font-size:12px;"></select>
+                <button type="button" class="btn btn-sm" onclick="addRefmodFromSelect('video','bvRefmodSel')">+ 挂载</button>
+                <button type="button" class="btn btn-sm btn-blue" onclick="openRefmodModal('video')">新建</button>
+                <button type="button" class="btn btn-sm" onclick="deleteSelectedRefmod('bvRefmodSel')" title="从磁盘永久删除当前选中的 RefMod 文件">删除</button>
+              </div>
+              <div class="pill-row" id="bvRefmodList" style="margin-top:6px;"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="card prompt-card" id="bVidPromptCard">
+        <div class="step-hd">
+          <div class="step-t"><span class="step-n">2</span>描述画面与声音</div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn btn-sm" onclick="openPromptGuideModal('video')">提示词参考</button>
+            <button class="btn btn-sm" onclick="insertCutSymbol()" title="插入 || 分窗符：仅在需要分段接力生成时使用；不加 || 默认整段一次直出">+ ||</button>
+            <button class="btn btn-sm btn-blue" onclick="aiVideoPrompt(this)">AI 帮我写</button>
+          </div>
+        </div>
+        <div class="prompt-dialogue-bar">
+          <button type="button" class="btn btn-sm" onclick="insertDialogueTemplate('bVidPrompt')">+ 台词</button>
+          <label class="dlg-toggle"><input type="checkbox" id="bVidHlToggle" checked onchange="setDialogueHighlight('video', this.checked)" /> 台词高亮</label>
+          <span class="field-hint dlg-hint" id="bVidDlgHint"></span>
+        </div>
+        <div class="prompt-hl-wrap">
+          <div class="prompt-hl" id="bVidPromptHl" aria-hidden="true"></div>
+          <textarea id="bVidPrompt" class="prompt-input" rows="5" placeholder="描述镜头运动、主体动作、环境氛围与想要的声音或台词...（台词格式：(S1) says: <d>[Chinese] 在这里写一句短台词</d>）" oninput="syncVidField('prompt', this.value)" onblur="captureDraftPrompt('video', this.value)"></textarea>
+        </div>
+        <details class="ph-fold" data-prompt-kind="video">
+          <summary><span class="ph-sum-l">提示词复用 <span class="sub mono ph-cnt"></span></span><button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;" onclick="event.preventDefault();event.stopPropagation();saveCurrentPrompt('video', this)">+ 保存当前</button></summary>
+          <div class="ph-body"></div>
+        </details>
+      </div>
+
+      <div class="card stack" style="gap:11px;">
+        <div class="step-hd" style="margin-bottom:0;">
+          <div class="step-t"><span class="step-n">3</span>画幅、时长与画质</div>
+          <span class="sub mono" id="bVidSizePill">1312×736 · 124f</span>
+        </div>
+        <div class="group-cap">基础输出</div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">画面比例</div>
+            <select id="bVidAspect" onchange="syncVidField('aspect', this.value)">
+              <option value="16:9">16:9 横屏电影</option>
+              <option value="21:9">21:9 超宽电影</option>
+              <option value="9:16">9:16 竖屏短视频</option>
+              <option value="4:3">4:3 复古画幅</option>
+              <option value="3:4">3:4 竖版写真</option>
+              <option value="1:1">1:1 方形</option>
+              <option value="custom">自定义分辨率 (W×H)...</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl">官方分辨率档位</div>
+            <select id="bVidMp" onchange="syncVidField('mp', this.value)">
+              
+              <option value="0.1">0.1 MP (草稿 · v0.5.2)</option><option value="0.4">0.4 MP (流畅快速)</option>
+              <option value="0.5">0.5 MP (长视频推荐)</option>
+              <option value="0.7">0.7 MP (均衡)</option>
+              <option value="0.98" selected>0.98 MP (标准高清)</option>
+              <option value="1.5">1.5 MP (超清)</option>
+              <option value="2.0">2.0 MP (官方最高)</option>
+            </select>
+          </div>
+        </div>
+        <div class="g2 hidden" id="bVidCustomSizeRow">
+          <div>
+            <div class="lbl">自定义宽高 (32px对齐)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="number" class="mono" id="bVidCustomW" value="1280" min="256" max="2560" step="32" oninput="syncCustomSize('video','w',this.value)" onchange="syncCustomSize('video','w',this.value,{align:true})" />
+              <span class="sub mono">×</span>
+              <input type="number" class="mono" id="bVidCustomH" value="736" min="256" max="2560" step="32" oninput="syncCustomSize('video','h',this.value)" onchange="syncCustomSize('video','h',this.value,{align:true})" />
+              <button type="button" class="btn btn-sm" onclick="flipCustomSize('video')" title="横竖宽高对调">⇄</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <span class="sub mono" id="bVidCustomSizeLbl">1280x736 · 0.94MP</span>
+          </div>
+        </div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">时长（支持小数秒与长视频）</div>
+            <select id="bVidDurPreset" onchange="onVidDurPreset('b', this.value)">
+              <option value="2.5">2.5 秒 (56f)</option>
+              <option value="3">3 秒 (73f)</option>
+              <option value="5" selected>5 秒 (124f)</option>
+              <option value="10">10 秒 (243f)</option>
+              <option value="15">15 秒 (362f)</option>
+              <option value="20">20 秒 (481f)</option>
+              <option value="30">30 秒 (719f)</option>
+              <option value="45">45 秒 (1076f)</option>
+              <option value="60">60 秒 (1433f)</option>
+              <option value="90">90 秒 (长视频)</option>
+              <option value="120">120 秒 (长视频)</option>
+              <option value="custom">自定义秒数 (如 2.5s)...</option>
+            </select>
+            <div id="bVidCustomSecWrap" class="hidden" style="margin-top:6px;">
+              <div class="lbl">自定义秒数 <span class="sub mono" id="bVidCustomSnapLbl">→ 56f</span></div>
+              <input type="number" class="mono" id="bVidCustomSec" value="2.5" min="0.5" max="600" step="0.1" placeholder="如 2.5" oninput="syncVidField('seconds', parseFloat(this.value), { keepCustom: true })" />
+            </div>
+          </div>
+          <div id="bVidAudioWrap">
+            <div class="lbl">音频输出</div>
+            <select id="bVidAudio" onchange="syncVidField('audio', this.value)">
+              <option value="generate" selected>AI 生成 32kHz 立体声</option>
+              <option value="forced">继承参考视频原声</option>
+              <option value="none">静音输出</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <div class="lbl"><span>推理流派 / 画质配方</span><span class="sub">与专业模式实时互通</span></div>
+          <select id="bVidRecipe" onchange="onBeginnerRecipeChange(this.value)">
+            <option value="">自动推荐（省心防爆）</option>
+          </select>
+        </div>
+        <details class="adv-fold">
+          <summary><span>高级设置</span><span class="sub">LoRA · 潜空间二采 · 像素超分（默认关闭）</span></summary>
+          <div class="stack" style="gap:11px;margin-top:10px;">
+            <div>
+              <div class="lbl">切换 LoRA（加速 / 自定义风格）</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select id="bVidLora" onchange="syncVidField('lora', this.value)" style="flex:1;"></select>
+                <input type="number" id="bVidLoraStr" class="mono" value="1.0" step="0.1" min="0" max="2.0" style="width:66px;" title="LoRA 强度" oninput="syncVidField('loraStr', this.value)" />
+              </div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <div class="lbl" style="margin:0;">潜空间二采 (<code class="mono">SelfLift</code> · 默认关闭)</div>
+                <span class="badge b-blue mono" id="bVidLuRes"></span>
+              </div>
+              <select id="bVidLatentUpscaler" onchange="syncLatentUpscale('video', 'latentUpscaler', this.value)">
+                <option value="off">关闭（标准单段直出）</option>
+                <option value="3d_conv_v1">H3 3D-Conv v1 · 2× 潜空间二采（自然通用）</option>
+                <option value="lms_v01">H3 LMS v0.1 · 2× 潜空间二采（锐度增强）</option>
+              </select>
+              <div id="bVidLuBindHint" class="sub hidden" style="margin-top:4px;"></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <div class="lbl" style="margin:0;">生成后像素超分 (<code class="mono">--upscaler</code>)</div>
+                <span class="badge b-blue mono" id="bVidUpRes"></span>
+              </div>
+              <select id="bVidUpscaler" onchange="syncChainedUpscale('video', 'upscaler', this.value)">
+                <option value="off">关闭（直出原分辨率）</option>
+                <option value="relayvsr">RelayVSR ×2 极速超分 (~3s)</option>
+                <option value="relayvsr-x4">RelayVSR ×4 极速超分 (~4s)</option>
+                <option value="seedvr2-3b">SeedVR2 3B ×2 质感超分</option>
+                <option value="seedvr2-7b">SeedVR2 7B Sharp ×2 旗舰锐度</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ===== BEGINNER: IMAGE GEN ===== -->
+    <div id="b-image" class="stack hidden">
+      <div class="card prompt-card">
+        <div class="step-hd">
+          <div class="step-t"><span class="step-n">1</span>描述想画的内容</div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn btn-sm" onclick="openPromptGuideModal('image')">提示词参考</button>
+            <button class="btn btn-sm" onclick="fillImgTemplate()">摄影模板</button>
+            <button class="btn btn-sm btn-blue" onclick="aiImagePrompt(this)">AI 帮我写</button>
+          </div>
+        </div>
+        <textarea id="bImgPrompt" class="prompt-input" rows="5" placeholder="描述构图景别、主体服饰、光线氛围与光学镜头质感..." oninput="syncImgField('prompt', this.value)" onblur="captureDraftPrompt('image', this.value)"></textarea>
+        <details class="ph-fold" data-prompt-kind="image">
+          <summary><span class="ph-sum-l">提示词复用 <span class="sub mono ph-cnt"></span></span><button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;" onclick="event.preventDefault();event.stopPropagation();saveCurrentPrompt('image', this)">+ 保存当前</button></summary>
+          <div class="ph-body"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="step-hd">
+          <div class="step-t"><span class="step-n">2</span>参考图 / 局部重绘</div>
+          <span class="badge b-green" id="bImgEngineBadge">检测生图底座...</span>
+        </div>
+        <div class="seg" id="bImgSubSeg" style="margin-bottom:9px;">
+          <button class="seg-item active" data-val="standard" onclick="setImgSubmode('standard')">文生 / 多图合拍</button>
+          <button class="seg-item" data-val="inpaint" onclick="setImgSubmode('inpaint')">局部重绘 / FaceFix</button>
+        </div>
+        <div class="sub" id="bImgEngineNote" style="margin:-2px 0 9px;line-height:1.45;">优先使用原生 H3-Image (4–16MP)，局部重绘自动选用 Ref2VA 底座。</div>
+        <div id="bImgDepChips" class="dep-chips"></div>
+        <div id="bi-inp-box" class="stack hidden" style="gap:8px;margin-bottom:9px;">
+          <div class="g2">
+            <div class="drop" id="bImgCanvasDrop" onclick="pickFile('imgCanvas')"><div style="font-weight:600;">待修改底图 (--canvas)</div><div class="sub">PNG / JPG</div></div>
+            <div class="drop" id="bImgMaskDrop" onclick="pickFile('imgMask')"><div style="font-weight:600;">黑白遮罩 (--mask)</div><div class="sub">白=重绘 · 黑=锁死</div></div>
+          </div>
+          <div class="inp-ctrl-row">
+            <label>强度 <input type="number" class="mono" id="biDenoise" value="0.75" min="0.05" max="1" step="0.05" style="width:60px;" oninput="syncInpaintField('image','denoise',this.value)" /></label>
+            <label>膨胀 <input type="number" class="mono" id="biMaskGrow" value="0" min="0" max="64" style="width:50px;" oninput="syncInpaintField('image','maskGrow',this.value)" /></label>
+            <label>羽化 <input type="number" class="mono" id="biMaskFeather" value="12" min="0" max="64" style="width:50px;" oninput="syncInpaintField('image','maskFeather',this.value)" /></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="biMaskInv" onchange="syncInpaintField('image','maskInvert',this.checked)" /> 反选</label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--blue);font-weight:600;"><input type="checkbox" id="biFacefix" onchange="syncInpaintField('image','facefix',this.checked)" /> 高清精修</label>
+          </div>
+        </div>
+        <div class="drop" onclick="pickFile('imgRef')">
+          <div style="font-size:13px;font-weight:600;">+ 点击上传参考图（可选 · 1–9 张）</div>
+          <div class="sub">支持锁脸、换装或多人合影</div>
+        </div>
+        <div style="margin-top:5px;"><button type="button" class="btn btn-sm" onclick="openAssetPicker('imgRef')">从素材库选择</button></div>
+        <div class="ref-list" id="bImgRefList"></div>
+        <details class="adv-fold">
+          <summary><span>RefMod 风格 / 角色模块（可选）</span><span class="sub">挂载已有模块或新建</span></summary>
+          <div style="margin-top:8px;">
+            <div class="refmod-bar">
+              <span class="badge b-blue">RefMod</span>
+              <select id="biRefmodSel" style="flex:1;background:var(--surface);padding:5px 8px;font-size:12px;"></select>
+              <button type="button" class="btn btn-sm" onclick="addRefmodFromSelect('image','biRefmodSel')">+ 挂载</button>
+              <button type="button" class="btn btn-sm btn-blue" onclick="openRefmodModal('image')">新建</button>
+              <button type="button" class="btn btn-sm" onclick="deleteSelectedRefmod('biRefmodSel')" title="从磁盘永久删除当前选中的 RefMod 文件">删除</button>
+            </div>
+            <div class="pill-row" id="biRefmodList" style="margin-top:6px;"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card stack" style="gap:11px;">
+        <div class="step-hd" style="margin-bottom:0;">
+          <div class="step-t"><span class="step-n">3</span>比例、清晰度与画质</div>
+          <span class="sub mono" id="bImgSizePill">1536×2720</span>
+        </div>
+        <div class="group-cap">基础输出</div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">画面比例</div>
+            <select id="bImgAspect" onchange="syncImgField('aspect', this.value)">
+              <option value="9:16">9:16 竖屏全身</option>
+              <option value="3:4">3:4 杂志写真</option>
+              <option value="4:3">4:3 复古横版</option>
+              <option value="16:9">16:9 宽幅电影</option>
+              <option value="21:9">21:9 超宽电影</option>
+              <option value="1:1">1:1 方形构图</option>
+              <option value="source">跟随参考图比例 (source)</option>
+              <option value="custom">自定义分辨率 (W×H)...</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl">清晰度</div>
+            <select id="bImgMp" onchange="syncImgField('mp', this.value)">
+              <option value="1mp">1MP · 极速草稿</option>
+              <option value="2mp">2MP · 快速预览</option>
+              <option value="4mp" selected>4MP · 2K 超清</option>
+              <option value="6mp">6MP · 进阶超清</option>
+              <option value="8mp">8MP · 4K 精细</option>
+              <option value="12mp">12MP · 6K 印刷</option>
+              <option value="16mp">16MP · 5K 海报</option>
+              <option value="source">跟随参考图像素 (source)</option>
+            </select>
+          </div>
+        </div>
+        <div class="g2 hidden" id="bImgCustomSizeRow">
+          <div>
+            <div class="lbl">自定义宽高 (32px对齐)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="number" class="mono" id="bImgCustomW" value="1536" min="256" max="6144" step="32" oninput="syncCustomSize('image','w',this.value)" onchange="syncCustomSize('image','w',this.value,{align:true})" />
+              <span class="sub mono">×</span>
+              <input type="number" class="mono" id="bImgCustomH" value="2720" min="256" max="6144" step="32" oninput="syncCustomSize('image','h',this.value)" onchange="syncCustomSize('image','h',this.value,{align:true})" />
+              <button type="button" class="btn btn-sm" onclick="flipCustomSize('image')" title="横竖宽高对调">⇄</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <span class="sub mono" id="bImgCustomSizeLbl">1536x2720 · 4.18MP</span>
+          </div>
+        </div>
+        <details class="adv-fold">
+          <summary><span>高级设置</span><span class="sub">风格 LoRA · 色彩匹配 · 直出超分（默认关闭）</span></summary>
+          <div class="stack" style="gap:11px;margin-top:10px;">
+        <div>
+          <div class="lbl">风格 LoRA（可选）</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="bImgLora" onchange="syncImgField('lora', this.value)" style="flex:1;"></select>
+            <input type="number" id="bImgLoraStr" class="mono" value="0.8" step="0.1" min="0" max="2.0" style="width:66px;" title="LoRA 强度" oninput="syncImgField('loraStr', this.value)" />
+          </div>
+        </div>
+        <div>
+          <div class="lbl">参考图色彩匹配 (<code class="mono">--color-match</code>)</div>
+          <select id="bImgColorMatch" onchange="syncImgField('colorMatch', this.value)">
+            <option value="off">关闭（默认原生色彩）</option>
+            <option value="reinhard">Reinhard 色彩迁移（对齐首张参考图色调）</option>
+          </select>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <div class="lbl" style="margin:0;">生成后直出超分 (<code class="mono">--upscaler</code>)</div>
+            <span class="badge b-blue mono" id="bImgUpRes"></span>
+          </div>
+          <select id="bImgUpscaler" onchange="syncChainedUpscale('image', 'upscaler', this.value)">
+            <option value="off">关闭（直出原分辨率）</option>
+            <option value="relayvsr">RelayVSR ×2 极速超分 (~1s)</option>
+            <option value="relayvsr-x4">RelayVSR ×4 极速超分 (~2s)</option>
+            <option value="seedvr2-3b">SeedVR2 3B ×2 质感超分</option>
+            <option value="seedvr2-7b">SeedVR2 7B Sharp ×2 旗舰锐度</option>
+          </select>
+        </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ===== BEGINNER: NATIVE UPSCALER ===== -->
+    <div id="b-upscale" class="stack hidden">
+      <div class="card stack" style="gap:10px;">
+        <div class="step-hd" style="margin-bottom:0;">
+          <div class="step-t"><span class="step-n">1</span>拖入需要超分的视频或图片</div>
+          <span class="sub">原生 RelayVSR / SeedVR2</span>
+        </div>
+        <div class="stack" style="gap:5px;">
+          <div class="drop" id="bUpDrop" onclick="pickFile('upscaleInput')">
+            <div style="font-size:13px;font-weight:600;">拖入 MP4 / MOV 视频或 PNG / JPG 图片</div>
+            <div class="sub">保留原视频帧率与音频轨 · 不经二阶段直接超分</div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="openAssetPicker('upscaleInput')">从素材库选择</button>
+        </div>
+      </div>
+
+      <div class="card stack" style="gap:10px;">
+        <div class="step-hd" style="margin-bottom:0;">
+          <div class="step-t"><span class="step-n">2</span>选择超分引擎与倍率</div>
+          <button type="button" class="btn btn-sm" onclick="openModal('modelsModal')">下载超分模型</button>
+        </div>
+        <div class="g2 g2-align">
+          <div>
+            <div class="lbl">超分引擎 (<code class="mono">--upscaler</code>)</div>
+            <select id="bUpEngine" onchange="syncUpscaleField('upscaler', this.value)">
+              <option value="relayvsr">RelayVSR ×2 (极速 ~3s · 低显存)</option>
+              <option value="relayvsr-x4">RelayVSR ×4 (4倍极速 · v0.5.20+)</option>
+              <option value="seedvr2-3b">SeedVR2 3B (皮肤纹理 / 时序一致性)</option>
+              <option value="seedvr2-7b">SeedVR2 7B Sharp (旗舰锐度)</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl">放大倍率</div>
+            <select id="bUpScale" onchange="syncUpscaleField('scale', this.value)">
+              <option value="2" selected>2× (推荐)</option>
+              <option value="1">1× (去噪重构 · 仅 SeedVR2)</option>
+              <option value="4">4× (RelayVSR ×4 / SeedVR2)</option>
+            </select>
+          </div>
+        </div>
+        <div class="g2">
+          <div>
+            <div class="lbl">权重精度</div>
+            <select id="bUpQuant" onchange="syncUpscaleField('quant', this.value)">
+              <option value="int8" selected>INT8 / 自动 ConvRot（推荐省显存）</option>
+              <option value="bf16">BF16 原精度（高显存对比用）</option>
+            </select>
+          </div>
+          <div id="bUpRelayRow">
+            <div class="lbl">RelayVSR 锐度细节 (detail)</div>
+            <input type="number" class="mono" id="bUpDetail" value="1.0" min="0" max="1" step="0.05" oninput="syncUpscaleField('detail', this.value)" />
+          </div>
+          <div id="bUpSeedRow" class="hidden">
+            <div class="lbl">SeedVR2 色彩校正</div>
+            <select id="bUpColorFix" onchange="syncUpscaleField('colorFix', this.value)">
+              <option value="lab" selected>lab (默认自然肤色)</option>
+              <option value="wavelet">wavelet</option>
+              <option value="adain">adain</option>
+              <option value="off">off</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pro-to-Beginner Sync Notice + Real-Time Conflict Guard (Beginner) -->
+    <div class="sync-note hidden" id="bProSyncNote">
+      <span id="bProSyncTxt">当前沿用专业模式流派参数（已开启显存安全保护）</span>
+      <button class="btn btn-sm" onclick="resetBeginnerAuto()">恢复新手自动</button>
+    </div>
+    <div class="conflict-box hidden" id="bConflictBox"></div>
+
+    <!-- Real-Hardware OOM Guard Bar (Beginner) -->
+    <div class="oom-bar" id="bOomBar">
+      <div class="oom-bar-txt">
+        <span id="bOomTxt">正在检测显卡与内存状态...</span>
+        <span class="oom-policy sub" id="bOomPolicy" style="display:block;font-size:0.85em;opacity:0.8;"></span>
+      </div>
+      <button class="btn btn-sm hidden" id="bOomFix" onclick="autoFixOom()">一键防爆</button>
+    </div>
+
+    <!-- Batch Count, Seed Strategy & Optional Output Filename (Beginner) -->
+    <div class="batch-bar">
+      <label>连跑次数
+        <select id="bBatchCount" class="mono" onchange="syncBatchField('count', this.value)">
+          <option value="1" selected>×1</option>
+          <option value="2">×2</option>
+          <option value="3">×3</option>
+          <option value="4">×4</option>
+          <option value="5">×5</option>
+          <option value="6">×6</option>
+          <option value="8">×8</option>
+          <option value="10">×10</option>
+        </select>
+      </label>
+      <label id="bBatchSeedWrap" class="hidden">种子策略
+        <select id="bBatchSeedMode" onchange="syncBatchField('seedMode', this.value)">
+          <option value="random">随机抽卡</option>
+          <option value="increment">递增种子</option>
+          <option value="same">固定同种子</option>
+        </select>
+      </label>
+      <input type="text" id="bOutName" placeholder="自定义文件名（可选，如 ep01/shot01）" oninput="syncBatchField('outName', this.value)" />
+      <span class="out-dir-wrap">
+        <input type="text" id="bOutDir" class="out-dir-input" placeholder="输出目录（留空默认 outputs）" oninput="syncBatchField('outDir', this.value)" />
+        <button type="button" class="btn btn-sm" id="bOutDirPick" onclick="pickOutputDir()">浏览</button>
+      </span>
+    </div>
+
+    <div class="model-readiness" id="bModelReadiness" role="status">
+      <span>正在检查当前模式的模型…</span>
+      <button type="button" class="btn btn-sm hidden" onclick="openModelReadinessDetails()">查看缺失项</button>
+    </div>
+    <div class="cta-row">
+      <button class="btn-primary" id="bCta" disabled aria-describedby="bModelReadiness" onclick="submitGeneration()">开始人物替换</button>
+      <button type="button" class="btn-queue-add" id="bQueueAdd" disabled aria-describedby="bModelReadiness" title="将当前参数加入批量队列，不打断正在运行的任务" onclick="submitGeneration(false, true)">+ 加入队列</button>
+    </div>
+  </div>
+
+  <div id="begStageHost"></div>
+</div>

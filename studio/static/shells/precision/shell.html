@@ -1,0 +1,182 @@
+<!-- Tela Studio · Precision Minimalism shell (default). Structure aligns with
+     skins/TelaStudio_SkinPack prototype (tela-studio-redesign.html): custom titlebar +
+     three-column app grid (nav-main 232/64px, nav-secondary 200px, content 1fr) with a
+     workspace split (form-pane + result-pane). Shared fragments are mounted through
+     [data-fragment] slots by core/shell-runtime.js; all behavior stays in core/app-core.js. -->
+
+<!-- ================= TITLEBAR (deep brand blue, drag regions on non-interactive nodes only) ================= -->
+<header id="titlebar" class="titlebar">
+  <div class="tb-left">
+    <img id="brandLogo" class="brand-logo" src="./assets/logo.png" alt="" width="24" height="24" draggable="false" />
+    <span class="tb-brand" data-tauri-drag-region>Tela Studio</span>
+    <button type="button" class="ver-tag mono" id="verTag" data-i18n-skip
+            data-title-key="about.viewInfo" title="查看版本与关于信息"
+            aria-label="查看版本与关于信息" onclick="openModal('updateModal')">…</button>
+  </div>
+  <div class="tb-drag" data-tauri-drag-region aria-hidden="true"></div>
+  <div class="tb-right">
+    <button type="button" class="tb-win" id="winMin" data-i18n-skip
+            data-title-key="win.minimize" title="最小化" aria-label="最小化" onclick="winMinimize()">
+      <svg class="tb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <button type="button" class="tb-win" id="winMax" data-i18n-skip
+            data-title-key="win.maximize" title="最大化" aria-label="最大化" onclick="winToggleMaximize()">
+      <svg id="icoMax" class="tb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="5.5" width="15" height="13" rx="2"/><path d="M4.5 9.5h15"/></svg>
+      <svg id="icoRestore" class="tb-ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3.5" width="12.5" height="12.5" rx="2"/><path d="M4.5 8v10.5a2 2 0 0 0 2 2H17"/></svg>
+    </button>
+    <button type="button" class="tb-win tb-close" id="winClose" data-i18n-skip
+            data-title-key="win.close" title="关闭" aria-label="关闭" onclick="winClose()">
+      <svg class="tb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="app" id="app">
+  <!-- ================= ① MAIN NAV (232px -> 64px collapsed) ================= -->
+  <nav class="nav-main nav-rail" id="navRail" aria-label="Main navigation">
+    <div class="nav-scroll rail-group">
+      <div class="nav-group rail-group" data-rail-group="task">
+        <div class="group-head">
+          <div class="group-title" data-i18n-key="任务">任务</div>
+          <button type="button" class="rail-toggle" id="btnRailCollapse" data-i18n-skip
+                  title="折叠" aria-label="折叠" aria-expanded="true" onclick="toggleRailCollapse()">
+            <svg class="skin-rail-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </div>
+        <button class="nav-item task-tab active" id="tab-video" data-i18n-key="tab.video" data-tip="视频生成" aria-current="page" title="视频生成" onclick="setTask('video')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10.5V7a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l5 3.5V7z"/></svg><span class="label">视频生成</span></button>
+        <button class="nav-item task-tab" id="tab-swap" data-i18n-key="tab.swap" data-tip="视频换人" title="视频换人" onclick="setTask('swap')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg><span class="label">视频换人</span></button>
+        <button class="nav-item task-tab" id="tab-image" data-i18n-key="tab.image" data-tip="超清生图" title="超清生图" onclick="setTask('image')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><span class="label">超清生图</span></button>
+        <button class="nav-item task-tab" id="tab-upscale" data-i18n-key="tab.upscale" data-tip="高清超分" title="高清超分" onclick="setTask('upscale')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></svg><span class="label">高清超分</span></button>
+      </div>
+
+      <div class="nav-group rail-group" data-rail-group="workspace">
+        <div class="group-title" data-i18n-key="工作流">工作流</div>
+        <button type="button" class="nav-item" id="btnTaskDrawer" data-title-key="任务队列" data-tip="任务队列" title="任务队列" onclick="openTaskDrawer('queue')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg><span class="label" data-i18n-key="任务队列">任务队列</span><span class="q-badge idle mono" id="taskDrawerBadge" data-i18n-skip>0</span></button>
+        <button type="button" class="nav-item btn-guide" id="btnPromptGuideTop" data-tip="参考手册" title="打开 MiniMax H3 提示词编写参考手册" onclick="openPromptGuideModal()">
+          <svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span class="label" data-i18n-key="参考手册">参考手册</span>
+        </button>
+        <button type="button" class="nav-item" id="navPromptLib" data-i18n-key="提示词复用" data-tip="提示词复用" title="提示词复用" onclick="precisionOpenPromptReuse()"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg><span class="label">提示词复用</span></button>
+        <button type="button" class="nav-item" id="navModels" data-i18n-key="模型管家与硬件自检" data-tip="模型管家与硬件自检" title="模型管家与硬件自检" onclick="openModal('modelsModal')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><span class="label">模型管家与硬件自检</span></button>
+        <button type="button" class="nav-item" id="navCutDetect" data-i18n-key="检测切镜" data-tip="检测切镜" title="检测切镜" onclick="pickCutDetectVideo()"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg><span class="label">检测切镜</span></button>
+      </div>
+    </div>
+
+    <!-- Device monitor slot: shared device-monitor fragment (#hwDock + all child IDs) stays a direct child of #navRail. -->
+    <div data-fragment="device-monitor"></div>
+
+    <div class="nav-footer" data-rail-group="pref">
+      <div class="footer-line">
+        <button class="foot-btn" id="btnSettings" data-title-key="设置" data-tip="设置" title="设置" onclick="openModal('settingsModal')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="label">设置</span></button>
+      </div>
+      <div class="footer-line">
+        <div class="theme-seg" id="themeSeg" role="radiogroup" aria-label="Theme mode">
+          <button type="button" role="radio" data-theme-value="light" aria-checked="false" aria-label="浅色模式" data-title-key="theme.light" title="浅色模式" onclick="setTheme('light')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+          <button type="button" role="radio" data-theme-value="dark" aria-checked="false" aria-label="暗色模式" data-title-key="theme.dark" title="暗色模式" onclick="setTheme('dark')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+          <button type="button" role="radio" data-theme-value="system" aria-checked="true" aria-label="跟随系统" data-title-key="theme.auto" title="跟随系统" onclick="setTheme('auto')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+        </div>
+        <span class="sys-hint" id="sysHint" data-i18n-skip></span>
+        <!-- Hidden compatibility node (user ruling: the visible theme control is the prototype three-state segmented control #themeSeg).
+             Core syncThemeControls()/toggleTheme() still target #btnThemeToggle/#icoAuto/#icoSun/#icoMoon; hidden, not focusable. -->
+        <button type="button" class="btn btn-icon hidden" id="btnThemeToggle" data-i18n-skip hidden tabindex="-1" aria-hidden="true"
+                data-title-key="theme.auto" title="跟随系统" aria-label="跟随系统" onclick="toggleTheme()">
+          <svg id="icoAuto" class="tb-ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <svg id="icoSun" class="tb-ico hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg id="icoMoon" class="tb-ico hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+      <div class="footer-line">
+        <div class="lang-wrap language-switch" data-i18n-skip>
+          <svg class="skin-rail-ico skin-lang-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+          <label class="sr-only" for="languageSelect" data-title-key="lang.selectLabel" title="Language / 语言">Language</label>
+          <select id="languageSelect" class="lang-select mono" data-i18n-skip aria-label="Language / 语言"
+                  onchange="I18n.setLanguage(this.value)">
+            <option value="zh-CN" data-language="zh-CN" lang="zh-CN">简体中文</option>
+          </select>
+        </div>
+      </div>
+      <div class="footer-line shutdown-line">
+        <button type="button" class="btn btn-sm hidden" id="autoShutdownPill" title="自动关机" onclick="cancelAutoShutdown()"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg><span id="autoShutdownPillLbl">自动关机 --</span></button>
+      </div>
+      <div class="footer-line skin-pick">
+        <span class="skin-pick-lbl" data-i18n-key="界面风格">界面风格</span>
+        <div class="skin-seg" id="uiSkinSeg" role="radiogroup" aria-label="界面风格">
+          <button type="button" class="skin-opt active" id="btnSkinPrecision" role="radio" aria-checked="true" data-skin-set="precision" data-i18n-key="极简" data-title-key="极简" title="极简" onclick="setUiSkin('precision')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>极简</button>
+          <button type="button" class="skin-opt" id="btnSkinInstrument" role="radio" aria-checked="false" data-skin-set="instrument-desk" data-i18n-key="工作台" data-title-key="工作台" title="工作台" onclick="setUiSkin('instrument-desk')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>工作台</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ================= ② SECONDARY BAR (200px; follows Light/Dark) ================= -->
+  <nav class="nav-secondary nav-rail" id="secondaryNav" aria-label="Task steps">
+    <div class="sec-top">
+      <div class="mode-seg" role="radiogroup" id="modeSeg" aria-label="模式">
+        <button type="button" class="mode-btn active" id="btn-beg" role="radio" aria-checked="true" data-mode="beginner" data-title-key="新手模式" title="新手模式" onclick="setMode('beginner', true)"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg><span>新手模式</span></button>
+        <button type="button" class="mode-btn" id="btn-pro" role="radio" aria-checked="false" data-mode="pro" data-title-key="专业模式" title="专业模式" onclick="setMode('pro', true)"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg><span>专业模式</span></button>
+      </div>
+    </div>
+    <div class="sec-task">
+      <h2 id="secTaskTitle">视频生成</h2>
+      <p id="secTaskDesc">不传图就是纯文字生成有声视频</p>
+    </div>
+    <div class="sec-steps" id="stepNav"></div>
+    <div class="sec-bottom">
+      <button type="button" class="link-btn" id="promptRefBtn" title="打开 MiniMax H3 提示词编写参考手册" onclick="openPromptGuideModal()">
+        <svg class="ico md" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span data-i18n-key="提示词参考">提示词参考</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= ③ CONTENT (topbar + sole main scroll host #appScroll) ================= -->
+  <main class="content" id="main" tabindex="-1">
+    <div class="topbar" id="contentTopbar">
+      <button type="button" class="btn icon sm sec-drawer-btn" id="secDrawerBtn" aria-label="Task steps" aria-expanded="false" title="Task steps">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+      </button>
+      <div class="crumbs"><span>Tela Studio</span><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg><strong id="crumbTask">视频生成</strong></div>
+      <div class="top-actions">
+        <button type="button" class="btn secondary sm" id="importMediaBtn" title="选择素材" onclick="pickTaskMedia()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span data-i18n-key="导入">导入</span></button>
+        <button type="button" class="hw-pill" id="hwPill" role="status" title="硬件监控" onclick="openModal('modelsModal')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg><span class="mono" id="hwPillText" data-i18n-skip>--</span></button>
+        <button type="button" class="btn primary" id="startBtn" onclick="submitGeneration()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg><span id="startBtnLabel">开始生成有声视频</span></button>
+      </div>
+    </div>
+
+    <!-- Sole main scroll host: banner, workspace (form + result), log dock. Overlays/modals stay outside. -->
+    <div class="app-scroll" id="appScroll">
+      <div data-fragment="banner"></div>
+      <div class="role-bar" id="precisionRoleBar">
+        <div class="role-bar-main">
+          <span class="role-badge" data-i18n-key="极简">极简</span>
+          <b data-i18n-key="极简单次出片">极简单次出片</b>
+          <span class="role-desc" data-i18n-key="适合单条或少量视频/图片：默认 1 次直出，即看即下。故事板、连续队列与短剧生产请使用工作台。">适合单条或少量视频/图片：默认 1 次直出，即看即下。故事板、连续队列与短剧生产请使用工作台。</span>
+        </div>
+        <button type="button" class="btn secondary sm" id="precisionGoWorkbench" onclick="setUiSkin('instrument-desk')"><span data-i18n-key="切换到工作台">切换到工作台</span> →</button>
+      </div>
+
+      <div class="workspace" id="workspace">
+        <section class="form-pane" id="formPane" aria-label="Task form">
+          <div data-fragment="forms-beginner"></div>
+          <div data-fragment="forms-pro"></div>
+        </section>
+        <aside class="result-pane" id="resultPane" aria-label="Result stage">
+          <div class="result-head">
+            <h2 id="resultTitle">换人对比舞台</h2>
+            <button type="button" class="btn secondary sm" id="resultStartBtn" onclick="submitGeneration()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg><span id="resultStartLabel">开始人物替换</span></button>
+          </div>
+          <!-- shell.js moves the real #begStageHost / #proStageHost nodes (from the shared form fragments) here;
+               mountStage() then renders the real stage-template (#tplStage) incl. gallery actions. -->
+          <div class="result-stage" id="resultStageHost"></div>
+        </aside>
+      </div>
+
+      <div data-fragment="banner:logDock"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ================= SHARED FRAGMENTS (stage template + modals + overlays) ================= -->
+<div data-fragment="stage-template"></div>
+<div data-fragment="modals"></div>
+<div data-fragment="overlays"></div>

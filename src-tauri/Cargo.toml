@@ -1,0 +1,77 @@
+[package]
+name = "tela-studio"
+version = "0.6.2"
+description = "Tela Studio - Tauri 2 + Rust single-file desktop app"
+authors = ["Tela Studio"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "tela_studio_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+brotli = "9"
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol", "tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net"] }
+tokio-util = { version = "0.7", features = ["io"] }
+# 使用 rustls-tls，不启用默认 TLS/h2。
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "gzip", "blocking", "rustls-tls"] }
+sha2 = "0.10"
+flate2 = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+encoding_rs = "0.8"
+include_dir = "0.7"
+# 可选 axum HTTP 适配层；默认使用 hyper。
+axum = { version = "0.7", optional = true }
+# brotli 运行时解压（构建期压缩见 build.rs）。
+brotli = "9"
+# hyper 1.x 适配层依赖。
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-auto"] }
+http-body-util = "0.1"
+bytes = "1"
+subtle = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+anyhow = "1"
+rand = "0.8"
+base64 = "0.22"
+futures-util = "0.3"
+# 新增：H3 输出校验需正则（移植 validate_h3_prompt_output 的 re.match/finditer/sub）
+regex = "1"
+
+[features]
+default = []
+mcp-axum = ["dep:axum"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_Registry",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_Media_Audio",
+] }
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+panic = "abort"

@@ -1,0 +1,3606 @@
+/* Tela Studio Instrument Desk shell styles (shells/instrument-desk/shell.css).
+ * T8: independent Instrument Desk shell (prototype skins/Tela-Studio-Skin-Instrument-Desk).
+ * Every selector is scoped to html[data-skin="instrument-desk"]; shared mechanism/base
+ * styles live in core/shared.css (loaded first). Tokens + shared component overrides are
+ * carried below; Light tokens first, dark overrides after. No external fonts/images. */
+
+/* ===== SKIN: instrument-desk ===== */
+html[data-skin="instrument-desk"] {
+  /* machine body (dark in both themes) */
+  --mast: #12171D;
+  --mast-2: #1A212A;
+  --mast-3: #232C36;
+  --mast-line: rgba(255,255,255,.08);
+  --mast-ink: #EDF2F6;
+  --mast-ink-2: #A3B1C0;
+  --mast-ink-3: #73828F;
+  --mast-accent: #45D6C4;
+  --mast-accent-bg: rgba(69,214,196,.13);
+  --mast-accent-ink: #8FEDE1;
+
+  /* light work surface: cool slate */
+  --page: #ECEFF2;
+  --bg: #ECEFF2;
+  --surface: #F9FAFB;
+  --soft: #E9EDF1;
+  --bg-2: #E9EDF1;
+  --bg-3: #DDE3E9;
+  --field: #FFFFFF;
+  --raised: #FFFFFF;
+  --line: rgba(17,27,38,.10);
+  --line-hover: rgba(17,27,38,.20);
+  --line-2: rgba(17,27,38,.20);
+  --ink: #111820;
+  --ink-2: #3A4654;
+  --ink-3: #5C6A7A;
+
+  /* verdigris accent */
+  --blue: #0E6F68;
+  --blue-h: #0A5A54;
+  --blue-s: rgba(14,111,104,.10);
+  --blue-l: rgba(14,111,104,.30);
+  --accent: #0E6F68;
+  --accent-h: #0A5A54;
+  --accent-ink: #0B5B55;
+  --accent-soft: rgba(14,111,104,.10);
+  --on-accent: #F2FBFA;
+
+  /* semantic: tungsten amber only for running/progress, green ready, red failed */
+  --amber: #BE6C18;
+  --amber-s: rgba(190,108,24,.13);
+  --amber-l: rgba(190,108,24,.32);
+  --tung: #BE6C18;
+  --tung-soft: rgba(190,108,24,.13);
+  --tung-ink: #8A4E0E;
+  --green: #2E7D4F;
+  --green-s: rgba(46,125,79,.12);
+  --green-l: rgba(46,125,79,.30);
+  --ok: #2E7D4F;
+  --ok-ink: #1F5F3A;
+  --ok-soft: rgba(46,125,79,.12);
+  --warn: #8F6A0A;
+  --warn-ink: #6E5006;
+  --warn-soft: rgba(176,132,18,.18);
+  --red: #B23A32;
+  --red-s: rgba(178,58,50,.12);
+  --red-l: rgba(178,58,50,.30);
+  --bad: #B23A32;
+  --bad-ink: #8A2820;
+  --bad-soft: rgba(178,58,50,.12);
+  --bad-solid: #B23A32;
+  --bad-solid-h: #952F28;
+  --bad-solid-a: #7E2620;
+
+  /* shadows, radii, fonts, scrim */
+  --sh-sm: 0 1px 0 rgba(17,27,38,.03), 0 1px 3px rgba(17,27,38,.06);
+  --sh-card: 0 1px 0 rgba(17,27,38,.03), 0 1px 3px rgba(17,27,38,.06);
+  --sh: 0 2px 6px rgba(17,27,38,.07), 0 24px 56px -16px rgba(17,27,38,.30);
+  --sh-float: 0 2px 6px rgba(17,27,38,.07), 0 24px 56px -16px rgba(17,27,38,.30);
+  --sh-inset: inset 0 1px 0 rgba(255,255,255,.6);
+  --r: 6px;
+  --topbar-h: 41px;
+  --navrail-w: 212px;
+  --r-shell: 10px;
+  --r-panel: 4px;
+  --r-ctrl: 6px;
+  --r-pill: 999px;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-disp: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  --i-scrim: rgba(6,10,14,.56);
+  --i-focus: rgba(14,111,104,.35);
+  /* Shared component role tokens (I2): Instrument Desk palette (verdigris accent / tungsten video). */
+  --swatch-role: var(--blue);
+  --swatch-video: var(--tung);
+  --err-ring: rgba(178, 58, 50, 0.14);
+  --warn-ring: rgba(190, 108, 24, 0.14);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] {
+  color-scheme: dark;
+  --mast: #0A0E13;
+  --mast-2: #12181F;
+  --mast-3: #1B232C;
+  --mast-ink: #EDF2F6;
+  --mast-ink-2: #A3B1C0;
+  --mast-ink-3: #73828F;
+
+  --page: #0F1318;
+  --bg: #0F1318;
+  --surface: #171C23;
+  --soft: #20262F;
+  --bg-2: #20262F;
+  --bg-3: #2A323D;
+  --field: #12171D;
+  --raised: #2C3541;
+  --line: rgba(255,255,255,.075);
+  --line-hover: rgba(255,255,255,.17);
+  --line-2: rgba(255,255,255,.17);
+  --ink: #F0F4F8;
+  --ink-2: #C3CDD9;
+  --ink-3: #8C99A8;
+
+  --blue: #35C7B6;
+  --blue-h: #57D8C8;
+  --blue-s: rgba(53,199,182,.15);
+  --blue-l: rgba(53,199,182,.34);
+  --accent: #35C7B6;
+  --accent-h: #57D8C8;
+  --accent-ink: #5FDACA;
+  --accent-soft: rgba(53,199,182,.15);
+  --on-accent: #04201D;
+
+  --amber: #F0A94A;
+  --amber-s: rgba(240,169,74,.16);
+  --amber-l: rgba(240,169,74,.34);
+  --tung: #F0A94A;
+  --tung-soft: rgba(240,169,74,.16);
+  --tung-ink: #F3B76A;
+  --green: #4CC38A;
+  --green-s: rgba(76,195,138,.14);
+  --green-l: rgba(76,195,138,.32);
+  --ok: #4CC38A;
+  --ok-ink: #6FD8A4;
+  --ok-soft: rgba(76,195,138,.14);
+  --warn: #E3B341;
+  --warn-ink: #EDC666;
+  --warn-soft: rgba(227,179,65,.14);
+  --red: #F07167;
+  --red-s: rgba(240,113,103,.15);
+  --red-l: rgba(240,113,103,.34);
+  --bad: #F07167;
+  --bad-ink: #F59389;
+  --bad-soft: rgba(240,113,103,.15);
+  /* solid danger control keeps white-text AA contrast in dark theme */
+  --bad-solid: #B23A32;
+  --bad-solid-h: #9F3129;
+  --bad-solid-a: #8A2820;
+
+  --sh-sm: 0 1px 0 rgba(255,255,255,.035), 0 1px 3px rgba(0,0,0,.30);
+  --sh-card: 0 1px 0 rgba(255,255,255,.035), inset 0 1px 0 rgba(255,255,255,.03);
+  --sh: 0 24px 60px -18px rgba(0,0,0,.72), 0 1px 0 rgba(255,255,255,.06);
+  --sh-float: 0 24px 60px -18px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.06);
+  --sh-inset: inset 0 1px 0 rgba(255,255,255,.05);
+  --r: 6px;
+  --i-scrim: rgba(0,0,0,.62);
+  --i-focus: rgba(53,199,182,.40);
+  --err-ring: rgba(240, 113, 103, 0.12);
+  --warn-ring: rgba(240, 169, 74, 0.12);
+}
+
+/* ---- canvas, typography, scrollbars, focus ---- */
+html[data-skin="instrument-desk"] body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-skin="instrument-desk"] #appScroll,
+html[data-skin="instrument-desk"] .app-scroll { background: var(--bg); }
+html[data-skin="instrument-desk"] .mono,
+html[data-skin="instrument-desk"] code,
+html[data-skin="instrument-desk"] pre {
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-skin="instrument-desk"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-skin="instrument-desk"] ::-webkit-scrollbar-thumb { background: var(--line-hover); border-radius: 999px; }
+html[data-skin="instrument-desk"] ::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+html[data-skin="instrument-desk"] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--i-focus);
+}
+html[data-skin="instrument-desk"] ::selection { background: var(--accent-soft); }
+
+/* ---- machine bezel (titlebar, 40px dark body) ---- */
+html[data-skin="instrument-desk"] .bezel {
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 0 12px;
+  background: var(--mast);
+  color: var(--mast-ink);
+  border-bottom: 1px solid rgba(0, 0, 0, .5);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .04);
+  position: relative;
+  z-index: 5;
+  user-select: none;
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .bezel {
+  background: var(--mast);
+  border-bottom-color: rgba(0, 0, 0, .62);
+}
+html[data-skin="instrument-desk"] .bezel .brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: auto;
+  min-width: 0;
+  flex: 0 0 auto;
+  font-weight: 400;
+  font-size: inherit;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .brand-logo {
+  display: block;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 5px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+html[data-skin="instrument-desk"] .about-logo {
+  display: block;
+  width: 112px;
+  height: 112px;
+  min-width: 112px;
+  border-radius: 8px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+html[data-skin="instrument-desk"] .brand-name {
+  font-family: var(--font-disp);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--mast-ink);
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] #verTag,
+html[data-skin="instrument-desk"] .brand-ver {
+  color: var(--mast-ink-3);
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--mast-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] #verTag:hover,
+html[data-skin="instrument-desk"] .brand-ver:hover {
+  color: var(--mast-ink);
+  background: rgba(255, 255, 255, .06);
+  border-color: rgba(255, 255, 255, .18);
+}
+html[data-skin="instrument-desk"] .bezel-mid {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .winbtns {
+  display: flex;
+  height: 40px;
+  margin-left: 6px;
+  flex: none;
+}
+html[data-skin="instrument-desk"] .winbtns button {
+  width: 46px;
+  height: 40px;
+  min-width: 46px;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--mast-ink-2);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .winbtns button:hover {
+  background: rgba(255, 255, 255, .08);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .winbtns button.close:hover {
+  background: #C43B31;
+  color: #fff;
+}
+html[data-skin="instrument-desk"] .winbtns button.close:active {
+  background: #A83028;
+  color: #fff;
+}
+html[data-skin="instrument-desk"] .winbtns svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+html[data-skin="instrument-desk"] .winbtns .hidden { display: none; }
+
+/* ---- shell grid: rail 212/64 + context 248 + work ---- */
+html[data-skin="instrument-desk"] .shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: var(--navrail-w, 212px) 248px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+/* ---- rail: deep machine body ---- */
+html[data-skin="instrument-desk"] .rail {
+  background: var(--mast);
+  color: var(--mast-ink);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: visible;
+  position: relative;
+  z-index: 6;
+  border-right: 1px solid rgba(0, 0, 0, .55);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .04);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .rail {
+  background: var(--mast);
+  border-right-color: rgba(0, 0, 0, .62);
+}
+html[data-skin="instrument-desk"] .rail-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 10px 0 12px;
+}
+html[data-skin="instrument-desk"] .rail .rail-cap {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .16em;
+  color: var(--mast-ink-3);
+  padding: 2px 0 4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+html[data-skin="instrument-desk"] .rail-toggle {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mast-ink-3);
+  flex: none;
+}
+html[data-skin="instrument-desk"] .rail-toggle:hover {
+  background: rgba(255, 255, 255, .055);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .rail-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .20) transparent;
+}
+html[data-skin="instrument-desk"] .rail-scroll .rail-cap {
+  padding: 14px 10px 6px;
+}
+html[data-skin="instrument-desk"] .rail-scroll::-webkit-scrollbar { width: 6px; }
+html[data-skin="instrument-desk"] .rail-scroll::-webkit-scrollbar-track { background: transparent; }
+html[data-skin="instrument-desk"] .rail-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 999px; }
+html[data-skin="instrument-desk"] .rnav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mast-ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  min-width: 0;
+  position: relative;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .rnav .ic {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"] .rnav:hover {
+  background: rgba(255, 255, 255, .055);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .rnav[aria-current="page"],
+html[data-skin="instrument-desk"] .rnav.active {
+  background: var(--mast-accent-bg);
+  color: var(--mast-accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .rnav[aria-current="page"] .ic,
+html[data-skin="instrument-desk"] .rnav.active .ic {
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"] .rnav .count {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  color: var(--mast-ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .rnav .count.live {
+  background: var(--mast-accent-bg);
+  color: var(--mast-accent-ink);
+}
+html[data-skin="instrument-desk"] .rnav .count.good {
+  background: rgba(76, 195, 138, .16);
+  color: #7EDBA8;
+}
+html[data-skin="instrument-desk"] .rnav .count.idle {
+  background: rgba(255, 255, 255, .06);
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"] .shell.rail-open .rail .rnav .count[hidden] {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail-foot {
+  flex: none;
+  border-top: 1px solid var(--mast-line);
+  padding: 10px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  z-index: 2;
+}
+html[data-skin="instrument-desk"] .rpref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mast-ink-2);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .rpref:hover {
+  background: rgba(255, 255, 255, .055);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .rpref .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"] #btnPromptGuideTop {
+  color: var(--mast-ink-2);
+}
+html[data-skin="instrument-desk"] #btnSettings {
+  color: var(--mast-ink-2);
+}
+html[data-skin="instrument-desk"] #btnThemeToggle {
+  color: var(--mast-ink-2);
+}
+html[data-skin="instrument-desk"] #taskDrawerBadge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] #languageSelect {
+  color: var(--mast-ink-2);
+}
+html[data-skin="instrument-desk"] .rpref.rpill {
+  color: var(--mast-accent-ink);
+}
+html[data-skin="instrument-desk"] #autoShutdownPill {
+  color: var(--mast-accent-ink);
+}
+html[data-skin="instrument-desk"] .rpref.rpill .ic {
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"] .rfoot-cap {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .16em;
+  color: var(--mast-ink-3);
+  padding: 6px 2px 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .seg-mast {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .06);
+}
+html[data-skin="instrument-desk"] .seg-mast button {
+  height: 28px;
+  min-width: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--mast-ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .seg-mast button .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+html[data-skin="instrument-desk"] .seg-mast button:hover {
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .seg-mast button[aria-pressed="true"],
+html[data-skin="instrument-desk"] .seg-mast button[aria-checked="true"],
+html[data-skin="instrument-desk"] .seg-mast button.active {
+  background: var(--mast-accent-bg);
+  color: var(--mast-accent-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(69, 214, 196, .28);
+}
+html[data-skin="instrument-desk"] .seg-mast button[aria-pressed="true"] .ic,
+html[data-skin="instrument-desk"] .seg-mast button[aria-checked="true"] .ic {
+  color: var(--mast-accent);
+}
+
+/* ---- language picker (custom upward popup menu; native select is sr-only source) ---- */
+html[data-skin="instrument-desk"] .langpick {
+  position: relative;
+  z-index: 6;
+}
+html[data-skin="instrument-desk"] .lang-trig {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .06);
+  color: var(--mast-ink-2);
+  font-size: 12.5px;
+  text-align: left;
+}
+html[data-skin="instrument-desk"] .lang-trig:hover {
+  background: rgba(255, 255, 255, .10);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .lang-trig[aria-expanded="true"] {
+  background: var(--mast-accent-bg);
+  color: var(--mast-accent-ink);
+  box-shadow: inset 0 0 0 1px rgba(69, 214, 196, .28);
+}
+html[data-skin="instrument-desk"] .lang-trig .ic {
+  width: 15px;
+  height: 15px;
+  color: var(--mast-ink-3);
+  flex: none;
+}
+html[data-skin="instrument-desk"] .lang-trig[aria-expanded="true"] .ic {
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"] .lang-cur {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .lang-caret {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  transition: transform .15s;
+}
+html[data-skin="instrument-desk"] .lang-trig[aria-expanded="true"] .lang-caret {
+  transform: rotate(180deg);
+}
+html[data-skin="instrument-desk"] .lang-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  max-height: 288px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--mast-2);
+  color: var(--mast-ink);
+  border: 1px solid var(--mast-line);
+  box-shadow: 0 -14px 34px -10px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .05);
+  z-index: 70;
+}
+html[data-skin="instrument-desk"] .lang-menu[hidden] {
+  display: none;
+}
+html[data-skin="instrument-desk"] .lang-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 8px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--mast-ink-3);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .lang-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--mast-ink-2);
+  text-align: left;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .lang-opt:hover {
+  background: rgba(255, 255, 255, .06);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .lang-opt[aria-selected="true"] {
+  background: var(--mast-accent-bg);
+  color: var(--mast-accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .lang-opt .nm {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-skin="instrument-desk"] .lang-opt .sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mast-ink-3);
+  flex: none;
+}
+html[data-skin="instrument-desk"] .lang-opt .tick {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  opacity: 0;
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"] .lang-opt[aria-selected="true"] .tick {
+  opacity: 1;
+}
+
+/* ---- in-rail skin picker (deep mast) ---- */
+html[data-skin="instrument-desk"] .skin-seg {
+  width: 100%;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid var(--mast-line);
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .skin-opt {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mast-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .skin-opt:hover:not(.active):not([aria-checked="true"]) {
+  background: rgba(255, 255, 255, .06);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .skin-opt.active,
+html[data-skin="instrument-desk"] .skin-opt[aria-checked="true"] {
+  background: var(--mast-accent-bg);
+  border-color: rgba(69, 214, 196, .28);
+  color: var(--mast-accent-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(69, 214, 196, .28);
+}
+html[data-skin="instrument-desk"] .skin-rail-ico {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: currentColor;
+  pointer-events: none;
+}
+html[data-skin="instrument-desk"] .skin-opt.active .skin-rail-ico,
+html[data-skin="instrument-desk"] .skin-opt[aria-checked="true"] .skin-rail-ico {
+  color: var(--mast-accent);
+}
+
+/* ---- collapsed (64px) rail: icon-only + compact picker + hw mini readout ---- */
+html[data-skin="instrument-desk"] .rail.collapsed .rail-top {
+  padding: 8px 6px 0;
+  justify-content: center;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rail-top .rail-cap {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rail-scroll {
+  padding: 8px 6px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rail-scroll .rail-cap {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rnav {
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+  font-size: 0;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rnav > span:not(.count) {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rnav .count,
+html[data-skin="instrument-desk"] .rail.collapsed .rnav .count.live {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  margin: 0;
+  font-size: 0;
+  line-height: 0;
+  border: 1px solid var(--mast);
+  border-radius: 999px;
+  background: var(--mast-accent);
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rnav .count.idle {
+  background: var(--mast-ink-3);
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rail-foot {
+  padding: 8px 6px 10px;
+  align-items: center;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rfoot-cap,
+html[data-skin="instrument-desk"] .rail.collapsed .skin-pick-lbl {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rpref {
+  justify-content: center;
+  padding: 0;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .rpref span {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .seg-mast {
+  width: 44px;
+  margin: 0 auto;
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .seg-mast button {
+  height: 26px;
+  padding: 0;
+  gap: 0;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .seg-mast button span {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .langpick {
+  width: 44px;
+  margin: 0 auto;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .lang-trig {
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .lang-cur,
+html[data-skin="instrument-desk"] .rail.collapsed .lang-caret {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .lang-menu {
+  left: 8px;
+  right: auto;
+  width: 200px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .skin-seg {
+  width: 44px;
+  margin: 0 auto;
+  padding: 2px;
+  gap: 2px;
+  flex-direction: column;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .skin-opt {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  font-size: 0;
+  letter-spacing: 0;
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock {
+  padding: 6px 4px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock-toggle {
+  padding: 4px 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 36px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock .hw-dock-panel {
+  display: none;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock .hw-dock-mini {
+  display: inline;
+}
+
+/* ---- context column (248px) ---- */
+html[data-skin="instrument-desk"] .ctx {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 10px 20px;
+  min-height: 0;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .ctx-cap {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .16em;
+  color: var(--ink-3);
+  padding: 16px 10px 6px;
+  text-transform: uppercase;
+}
+html[data-skin="instrument-desk"] .ctx-cap:first-child {
+  padding-top: 2px;
+}
+html[data-skin="instrument-desk"] .ctx-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  color: var(--ink-2);
+  min-height: 44px;
+}
+html[data-skin="instrument-desk"] .ctx-item[hidden] {
+  display: none;
+}
+html[data-skin="instrument-desk"] .ctx-item .ic {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .ctx-item b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+html[data-skin="instrument-desk"] .ctx-item .cs {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.4;
+  margin-top: 1px;
+}
+html[data-skin="instrument-desk"] .ctx-item .cn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .ctx-item:hover {
+  background: var(--soft);
+}
+html[data-skin="instrument-desk"] .ctx-item.active,
+html[data-skin="instrument-desk"] .ctx-item.on {
+  background: var(--accent-soft);
+  border-color: rgba(14, 111, 104, .22);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ctx-item.active,
+html[data-skin="instrument-desk"][data-theme="dark"] .ctx-item.on {
+  border-color: rgba(53, 199, 182, .30);
+}
+html[data-skin="instrument-desk"] .ctx-item.active .ic,
+html[data-skin="instrument-desk"] .ctx-item.active b,
+html[data-skin="instrument-desk"] .ctx-item.on .ic,
+html[data-skin="instrument-desk"] .ctx-item.on b {
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .ctx-item.slim {
+  min-height: 34px;
+  padding: 5px 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+html[data-skin="instrument-desk"] .ctx-item.slim b {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .ctx-item.active.slim b,
+html[data-skin="instrument-desk"] .ctx-item.on.slim b {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .mode2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 0 2px;
+}
+html[data-skin="instrument-desk"] .mode2 button {
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  min-height: 52px;
+}
+html[data-skin="instrument-desk"] .mode2 b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .mode2 span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+html[data-skin="instrument-desk"] .mode2 button:hover {
+  border-color: var(--line-hover);
+}
+html[data-skin="instrument-desk"] .mode2 button.active,
+html[data-skin="instrument-desk"] .mode2 button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+html[data-skin="instrument-desk"] .mode2 button.active b,
+html[data-skin="instrument-desk"] .mode2 button.on b {
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .recipe-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .recipe {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  min-height: 46px;
+}
+html[data-skin="instrument-desk"] .recipe b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-skin="instrument-desk"] .recipe span {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-skin="instrument-desk"] .recipe:hover {
+  background: var(--soft);
+}
+html[data-skin="instrument-desk"] .recipe.active,
+html[data-skin="instrument-desk"] .recipe.on {
+  background: var(--soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+html[data-skin="instrument-desk"] .recipe-reset {
+  border: 1px dashed var(--line-hover);
+  margin-top: 4px;
+  min-height: 34px;
+}
+html[data-skin="instrument-desk"] .ctx-empty {
+  margin: 2px 10px 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .ctx-note {
+  margin: 12px 10px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.55;
+}
+
+/* ---- work area + sole scroll host #appScroll ---- */
+html[data-skin="instrument-desk"] .work {
+  background: var(--page);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] #appScroll,
+html[data-skin="instrument-desk"] .app-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  margin-left: 0;
+  background: var(--page);
+}
+html[data-skin="instrument-desk"] .view {
+  padding: 14px 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .whead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .whead-l {
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .crumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+html[data-skin="instrument-desk"] .crumb i {
+  font-style: normal;
+  opacity: .5;
+}
+html[data-skin="instrument-desk"] .crumb b {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .whead h1 {
+  font-family: var(--font-disp);
+  font-size: 27px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: .005em;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+html[data-skin="instrument-desk"] .h1-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .12em;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 3px;
+  padding: 3px 7px;
+  line-height: 1.3;
+}
+html[data-skin="instrument-desk"] .wsub {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+html[data-skin="instrument-desk"] .whead-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding-bottom: 2px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+html[data-skin="instrument-desk"] .ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .ready .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--ink-3);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .ready .dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-s);
+}
+html[data-skin="instrument-desk"] .ready .dot.tung {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-s);
+}
+html[data-skin="instrument-desk"] .ready .dot.err {
+  background: var(--red);
+  box-shadow: 0 0 0 3px var(--red-s);
+}
+html[data-skin="instrument-desk"] .btn .ic {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+html[data-skin="instrument-desk"] .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: var(--sh-inset);
+}
+html[data-skin="instrument-desk"] .btn.primary:hover:not(:disabled) {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+  color: var(--on-accent);
+}
+html[data-skin="instrument-desk"] .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .btn.ghost:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .btn.sm {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+html[data-skin="instrument-desk"] .btn.danger {
+  color: var(--bad-ink);
+  border-color: rgba(178, 58, 50, .35);
+}
+html[data-skin="instrument-desk"] .btn.danger:hover:not(:disabled) {
+  background: var(--bad-soft);
+}
+html[data-skin="instrument-desk"] .kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .18);
+  line-height: 1.2;
+}
+html[data-skin="instrument-desk"] .linkbtn {
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .linkbtn:hover {
+  text-decoration: underline;
+}
+html[data-skin="instrument-desk"] .preflight {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 4px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-card);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: .03em;
+  color: var(--ink-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .preflight span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+}
+html[data-skin="instrument-desk"] .preflight i {
+  width: 1px;
+  height: 12px;
+  background: var(--line-hover);
+  flex: none;
+}
+html[data-skin="instrument-desk"] .preflight .dim {
+  color: var(--ink-3);
+}
+
+/* ---- studio grid (prototype actual CSS: flow minmax(340px,392px) + stage minmax(0,1fr)) ---- */
+html[data-skin="instrument-desk"] .studio-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 392px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] #flow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] #flow .b-layout,
+html[data-skin="instrument-desk"] #flow .p-layout {
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+html[data-skin="instrument-desk"] #flow .p-layout > .stack {
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] #beginnerView,
+html[data-skin="instrument-desk"] #proView {
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] #proView {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+html[data-skin="instrument-desk"] #proView .p-rail {
+  position: static;
+  top: auto;
+  max-width: none;
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+html[data-skin="instrument-desk"] #proView .p-rail .rail-btn {
+  flex: 1 1 calc(50% - 4px);
+}
+html[data-skin="instrument-desk"] .stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .stage-host {
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .stage-host > #begStageHost,
+html[data-skin="instrument-desk"] .stage-host > #proStageHost {
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .stage-col .stage-card {
+  position: static;
+  top: auto;
+  max-height: none;
+  overflow: visible;
+}
+html[data-skin="instrument-desk"] .recent-card {
+  padding: 12px 14px 14px;
+}
+html[data-skin="instrument-desk"] .recent-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+html[data-skin="instrument-desk"] .recent-h h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  letter-spacing: .02em;
+}
+html[data-skin="instrument-desk"] .recents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+html[data-skin="instrument-desk"] .rthumb {
+  display: block;
+  text-align: left;
+  border-radius: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .rthumb img,
+html[data-skin="instrument-desk"] .rthumb .ph {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: #080B0F;
+}
+html[data-skin="instrument-desk"] .rthumb:hover img,
+html[data-skin="instrument-desk"] .rthumb:hover .ph {
+  border-color: var(--accent);
+}
+html[data-skin="instrument-desk"] .rthumb span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--ink-3);
+  margin-top: 4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-skin="instrument-desk"] .emptybox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 20px;
+  text-align: center;
+  color: var(--ink-2);
+  border: 1px dashed var(--line-hover);
+  border-radius: var(--r-panel);
+}
+html[data-skin="instrument-desk"] .emptybox b {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---- in-rail hardware dock (#hwDock): device readout block ---- */
+html[data-skin="instrument-desk"] .hw-dock {
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 10px 10px 11px;
+  gap: 6px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--mast-line);
+  border-radius: 6px;
+  box-shadow: none;
+  color: var(--mast-ink-2);
+}
+html[data-skin="instrument-desk"] .hw-dock-toggle {
+  min-height: 26px;
+  padding: 4px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--mast-ink-2);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .hw-dock-toggle:hover {
+  background: rgba(255,255,255,.045);
+  border-color: transparent;
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .hw-dock-arrow { color: var(--mast-ink-3); font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; }
+html[data-skin="instrument-desk"] .hw-dock-mini {
+  color: var(--mast-ink-2);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+}
+html[data-skin="instrument-desk"] .hw-dock-panel {
+  padding: 8px 2px 0;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--mast-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .hw-dock-hd {
+  color: var(--mast-ink);
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  gap: 6px;
+}
+html[data-skin="instrument-desk"] .hw-dock-title { color: var(--mast-ink); gap: 6px; }
+html[data-skin="instrument-desk"] .hw-dock .dot:not(.warn):not(.err) { background: var(--green); box-shadow: 0 0 0 3px var(--green-s); }
+html[data-skin="instrument-desk"] .hw-dock .dot.warn { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-s); }
+html[data-skin="instrument-desk"] .hw-dock .dot.err { background: var(--red); box-shadow: 0 0 0 3px var(--red-s); }
+html[data-skin="instrument-desk"] .hw-dock .btn {
+  background: rgba(255,255,255,.06);
+  border-color: var(--mast-line);
+  border-radius: 6px;
+  color: var(--mast-ink-2);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .hw-dock .btn:hover:not(:disabled) {
+  background: rgba(255,255,255,.10);
+  border-color: rgba(255,255,255,.14);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .hw-dock-list { gap: 8px; }
+html[data-skin="instrument-desk"] .hw-meter { gap: 4px; }
+html[data-skin="instrument-desk"] .hw-m-top,
+html[data-skin="instrument-desk"] .hw-mt { gap: 8px; }
+html[data-skin="instrument-desk"] .hw-k {
+  color: var(--mast-ink-3);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .10em;
+  text-transform: uppercase;
+}
+html[data-skin="instrument-desk"] .hw-val {
+  color: var(--mast-ink);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .hw-track {
+  height: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,.11);
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .hw-fill { border-radius: 999px; transition: width .35s ease, background .25s ease; }
+html[data-skin="instrument-desk"] .hw-fill-gpu { background: var(--blue); }
+html[data-skin="instrument-desk"] .hw-fill-vram { background: var(--blue); }
+html[data-skin="instrument-desk"] .hw-fill-cpu { background: var(--green); }
+html[data-skin="instrument-desk"] .hw-fill-ram { background: var(--green); }
+html[data-skin="instrument-desk"] .hw-fill[data-lvl="warn"] { background: var(--amber); }
+html[data-skin="instrument-desk"] .hw-fill[data-lvl="hot"] { background: var(--red); }
+html[data-skin="instrument-desk"] .hw-dock-foot {
+  padding-top: 8px;
+  border-top: 1px dashed var(--mast-line);
+}
+html[data-skin="instrument-desk"] .hw-run {
+  padding: 2px 7px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid var(--mast-line);
+  border-radius: 999px;
+  color: var(--mast-ink-2);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .hw-run:not(.empty) {
+  color: var(--tung);
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock {
+  padding: 6px 4px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock-toggle {
+  padding: 4px 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 36px;
+}
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock .hw-dock-panel { display: none; }
+html[data-skin="instrument-desk"] .rail.collapsed .hw-dock .hw-dock-mini { display: inline; }
+
+/* ---- content surface: cards, steps, labels ---- */
+html[data-skin="instrument-desk"] .card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 14px 16px;
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] #proView .card {
+  padding: 12px 14px;
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] #proView .card:not(.collapsed) {
+  border-color: var(--line);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] #proView .card:not(.collapsed) > .pipe-hd {
+  margin: -12px -14px 11px;
+  padding: 9px 14px;
+  border-radius: 3px 3px 0 0;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] #proView .card:not(.collapsed) > .pipe-hd .pipe-tag {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] #proView .card.collapsed:hover { border-color: var(--line-hover); background: var(--surface); }
+html[data-skin="instrument-desk"] #proView .card.collapsed > .pipe-hd:hover .step-t::after { color: var(--accent); }
+html[data-skin="instrument-desk"] .step-hd { margin-bottom: 12px; gap: 8px; }
+html[data-skin="instrument-desk"] .step-t {
+  gap: 10px;
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .step-n {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  border: 1px solid var(--blue-l);
+  color: var(--accent-ink);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .step-sum {
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink-3);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10.5px;
+}
+html[data-skin="instrument-desk"] .sub { font-size: 12px; color: var(--ink-3); }
+html[data-skin="instrument-desk"] .lbl {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .field-hint { font-size: 11.5px; color: var(--ink-3); }
+html[data-skin="instrument-desk"] .field-hint.err { color: var(--red); font-weight: 600; }
+html[data-skin="instrument-desk"] .field-hint.warn { color: var(--warn-ink); font-weight: 600; }
+html[data-skin="instrument-desk"] .field-hint.dlg-ok { color: var(--green); }
+html[data-skin="instrument-desk"] .field-hint.dlg-warn { color: var(--warn-ink); }
+html[data-skin="instrument-desk"] .field-hint.dlg-err { color: var(--red); }
+html[data-skin="instrument-desk"] .pipe-hd { border-bottom-color: var(--line); }
+html[data-skin="instrument-desk"] .pipe-tag {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+html[data-skin="instrument-desk"] .badge {
+  border-radius: 999px;
+  font-weight: 600;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10.5px;
+  letter-spacing: .02em;
+}
+html[data-skin="instrument-desk"] .badge.ok { background: var(--ok-soft); color: var(--ok-ink); }
+html[data-skin="instrument-desk"] .badge.err { background: var(--bad-soft); color: var(--bad-ink); }
+html[data-skin="instrument-desk"] .dot { background: var(--green); }
+html[data-skin="instrument-desk"] .dot.warn { background: var(--amber); }
+html[data-skin="instrument-desk"] .dot.err { background: var(--red); }
+html[data-skin="instrument-desk"] .pf-snap {
+  padding: 9px 10px;
+  border-radius: 4px;
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink-2);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11px;
+}
+html[data-skin="instrument-desk"] .pf-chip {
+  background: var(--surface);
+  border-color: var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+}
+html[data-skin="instrument-desk"] .vram-tier-box {
+  background: var(--soft);
+  border-color: var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .oom-bar { border-radius: 4px; }
+html[data-skin="instrument-desk"] .oom-bar.warn { border-color: var(--amber-l); background: var(--amber-s); color: var(--tung-ink); }
+html[data-skin="instrument-desk"] .oom-bar.err { border-color: var(--red-l); background: var(--red-s); color: var(--bad-ink); }
+html[data-skin="instrument-desk"] .sync-note {
+  border-radius: 4px;
+  background: var(--accent-soft);
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .conflict-item { border-radius: 4px; background: var(--surface); border-color: var(--line); }
+html[data-skin="instrument-desk"] .conflict-item.warn { color: var(--tung-ink); }
+html[data-skin="instrument-desk"] .conflict-item.info { color: var(--accent-ink); }
+
+/* ---- layouts & professional step rail (secondary context column, light surface) ---- */
+html[data-skin="instrument-desk"] .b-layout { gap: 16px; }
+html[data-skin="instrument-desk"] .p-layout { gap: 14px; }
+html[data-skin="instrument-desk"] .stack { gap: 10px; }
+html[data-skin="instrument-desk"] #proView .stack { gap: 8px; }
+html[data-skin="instrument-desk"] .p-rail {
+  padding: 5px 8px;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: var(--sh-card);
+  backdrop-filter: none;
+}
+html[data-skin="instrument-desk"] .rail-cap {
+  padding: 0 6px 0 3px;
+  color: var(--ink-3);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+html[data-skin="instrument-desk"] .rail-btn {
+  position: relative;
+  padding: 5px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--ink-2);
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+html[data-skin="instrument-desk"] .rail-btn:hover { background: var(--soft); border-color: transparent; color: var(--ink); }
+html[data-skin="instrument-desk"] .rail-btn.active {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+html[data-skin="instrument-desk"] .rail-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--soft);
+  border: 1px solid transparent;
+  color: var(--ink-3);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .rail-btn.active .rail-num {
+  background: var(--surface);
+  border: 1px solid var(--blue-l);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .rail-t { font-size: 12px; font-weight: 600; color: inherit; }
+html[data-skin="instrument-desk"] .rail-s { font-size: 10.5px; color: var(--ink-3); line-height: 1.35; }
+html[data-skin="instrument-desk"] .rail-btn.active .rail-s { color: var(--accent-ink); opacity: .85; }
+
+/* ---- form fields ---- */
+html[data-skin="instrument-desk"] input[type="text"],
+html[data-skin="instrument-desk"] input[type="number"],
+html[data-skin="instrument-desk"] input[type="password"],
+html[data-skin="instrument-desk"] select,
+html[data-skin="instrument-desk"] textarea {
+  background: var(--field);
+  border: 1px solid var(--line-hover);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  transition: border-color .12s ease, box-shadow .12s ease, background .12s ease;
+}
+html[data-skin="instrument-desk"] input[type="text"]:hover,
+html[data-skin="instrument-desk"] input[type="number"]:hover,
+html[data-skin="instrument-desk"] input[type="password"]:hover,
+html[data-skin="instrument-desk"] select:hover,
+html[data-skin="instrument-desk"] textarea:hover { border-color: var(--ink-3); }
+html[data-skin="instrument-desk"] input:focus,
+html[data-skin="instrument-desk"] select:focus,
+html[data-skin="instrument-desk"] textarea:focus {
+  background: var(--field);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--i-focus);
+  outline: none;
+}
+html[data-skin="instrument-desk"] input:focus-visible,
+html[data-skin="instrument-desk"] select:focus-visible,
+html[data-skin="instrument-desk"] textarea:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--i-focus);
+}
+html[data-skin="instrument-desk"] input::placeholder,
+html[data-skin="instrument-desk"] textarea::placeholder { color: var(--ink-3); }
+html[data-skin="instrument-desk"] select option { background-color: var(--surface); color: var(--ink); }
+html[data-skin="instrument-desk"] .prompt-hl { background: var(--field); border-radius: 6px; padding: 8px 10px; }
+html[data-skin="instrument-desk"] .refmod-bar,
+html[data-skin="instrument-desk"] .inp-ctrl-row {
+  background: var(--soft);
+  border-color: var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .ref-chip {
+  background: var(--soft);
+  border-color: var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .ref-chip.dragging { border-color: var(--blue); }
+html[data-skin="instrument-desk"] .ref-chip.drag-over { border-color: var(--blue); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--i-focus); }
+
+/* ---- buttons ---- */
+html[data-skin="instrument-desk"] .btn {
+  background: var(--raised);
+  border: 1px solid var(--line-hover);
+  border-radius: 6px;
+  color: var(--ink);
+  box-shadow: none;
+  font-weight: 500;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+html[data-skin="instrument-desk"] .btn:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .btn:active:not(:disabled) { background: var(--bg-3); }
+html[data-skin="instrument-desk"] .btn-blue {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--on-accent);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .btn-blue:hover:not(:disabled) {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+  color: var(--on-accent);
+}
+html[data-skin="instrument-desk"] .btn-primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--on-accent);
+  box-shadow: var(--sh-inset);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .btn-primary:hover:not(:disabled) {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+  color: var(--on-accent);
+}
+html[data-skin="instrument-desk"] .btn-queue-add {
+  background: var(--accent-soft);
+  border: 1px solid var(--blue-l);
+  border-radius: 6px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .btn-queue-add:hover:not(:disabled) {
+  background: var(--blue-s);
+  border-color: var(--blue);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .btn-red {
+  background: var(--bad-solid);
+  border: 1px solid var(--bad-solid);
+  border-radius: 6px;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .btn-red:hover:not(:disabled) {
+  background: var(--bad-solid-h);
+  border-color: var(--bad-solid-h);
+  color: #FFFFFF;
+}
+html[data-skin="instrument-desk"] .btn-red:active:not(:disabled) {
+  background: var(--bad-solid-a);
+  border-color: var(--bad-solid-a);
+  color: #FFFFFF;
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .btn-red {
+  background: var(--bad-solid);
+  border-color: var(--bad-solid);
+  color: #FFFFFF;
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .btn-red:hover:not(:disabled) {
+  background: var(--bad-solid-h);
+  border-color: var(--bad-solid-h);
+  color: #FFFFFF;
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .btn-red:active:not(:disabled) {
+  background: var(--bad-solid-a);
+  border-color: var(--bad-solid-a);
+  color: #FFFFFF;
+}
+html[data-skin="instrument-desk"] .btn-guide {
+  background: var(--accent-soft);
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .btn-guide:hover:not(:disabled) {
+  background: var(--blue-s);
+  border-color: var(--blue);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .btn-icon { border-radius: 6px; }
+
+/* ---- segmented controls, pills, chips, switches ---- */
+html[data-skin="instrument-desk"] .seg {
+  gap: 2px;
+  padding: 2px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .seg-item {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+html[data-skin="instrument-desk"] .seg-item:hover { background: var(--bg-3); color: var(--ink); }
+html[data-skin="instrument-desk"] .seg-item.active {
+  background: var(--raised);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: var(--sh-sm);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .pill,
+html[data-skin="instrument-desk"] .chip,
+html[data-skin="instrument-desk"] .dep-chip {
+  border: 1px solid var(--line-hover);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+html[data-skin="instrument-desk"] .pill:hover,
+html[data-skin="instrument-desk"] .chip:hover,
+html[data-skin="instrument-desk"] .dep-chip:hover { border-color: var(--ink-3); color: var(--ink); }
+html[data-skin="instrument-desk"] .pill.active {
+  background: var(--accent-soft);
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .pill.active input.rm-str-inp {
+  background: var(--field);
+  border-color: var(--blue-l);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pill.active input.rm-str-inp {
+  background: var(--field);
+  border-color: var(--blue-l);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .dep-chip.ok { color: var(--ok-ink); border-color: var(--green-l); background: var(--ok-soft); }
+html[data-skin="instrument-desk"] .dep-chip.miss { color: var(--bad-ink); border-color: var(--red-l); background: var(--bad-soft); }
+html[data-skin="instrument-desk"] .q-badge {
+  border-radius: 999px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .q-badge.idle { background: var(--soft); color: var(--ink-3); }
+html[data-skin="instrument-desk"] .sw-bg { background: var(--line-hover); }
+html[data-skin="instrument-desk"] .sw input:checked + .sw-bg { background: var(--accent); }
+
+/* ---- drop zones ---- */
+html[data-skin="instrument-desk"] .drop {
+  background: var(--soft);
+  border: 1.5px dashed var(--line-hover);
+  border-radius: 6px;
+  transition: background .14s ease, border-color .14s ease;
+}
+html[data-skin="instrument-desk"] .drop:hover,
+html[data-skin="instrument-desk"] .drop.dragover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+html[data-skin="instrument-desk"] .drop.filled {
+  background: var(--surface);
+  border-style: solid;
+  border-color: var(--blue-l);
+}
+html[data-skin="instrument-desk"] .drop-thumb { border-radius: 4px; background: #080B0F; }
+html[data-skin="instrument-desk"] .drop.shot-mini-drop {
+  background: var(--surface);
+  border: 1px dashed var(--line-hover);
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .drop.shot-mini-drop:hover,
+html[data-skin="instrument-desk"] .drop.shot-mini-drop.dragover { border-color: var(--blue); background: var(--accent-soft); color: var(--accent-ink); }
+html[data-skin="instrument-desk"] .drop.shot-mini-drop.filled {
+  background: var(--accent-soft);
+  border-style: solid;
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .drop.shot-refmod-build {
+  background: var(--accent-soft);
+  border: 1px dashed var(--blue-l);
+  border-radius: 6px;
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .drop.shot-refmod-build:hover,
+html[data-skin="instrument-desk"] .drop.shot-refmod-build.dragover {
+  background: var(--blue-s);
+  border-color: var(--blue);
+}
+html[data-skin="instrument-desk"] .drop-replace { border-radius: 999px; }
+
+/* ---- stage / results pane ---- */
+html[data-skin="instrument-desk"] .stage-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 14px;
+  gap: 12px;
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .stage-bar { gap: 10px; color: var(--ink); font-size: 13px; }
+html[data-skin="instrument-desk"] .stage-media-wrap {
+  background: #080B0F;
+  border: 1px solid rgba(0,0,0,.55);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .empty-stage {
+  background: var(--soft);
+  border: 1px dashed var(--line-hover);
+  border-radius: 4px;
+  color: var(--ink-2);
+  min-height: 300px;
+}
+html[data-skin="instrument-desk"] .empty-stage .sub { color: var(--ink-2); }
+html[data-skin="instrument-desk"] .compare-pane,
+html[data-skin="instrument-desk"] .curtain-box,
+html[data-skin="instrument-desk"] .xray-box { border-radius: 4px; }
+html[data-skin="instrument-desk"] .xray-ctrls { background: var(--soft); border-color: var(--line); border-radius: 4px; }
+html[data-skin="instrument-desk"] .cap-pill {
+  border-radius: 999px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+html[data-skin="instrument-desk"] .upscale-compare-bar .seg-item.active {
+  background: var(--accent-soft);
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+/* ---- live task banner (running/progress: tungsten amber) ---- */
+html[data-skin="instrument-desk"] .task-banner {
+  padding: 10px 22px;
+  background: var(--amber-s);
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--tung);
+  color: var(--tung-ink);
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .task-banner #taskTitle { color: var(--tung-ink); font-weight: 600; }
+html[data-skin="instrument-desk"] .task-banner #taskProg {
+  color: var(--ink-2);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .task-banner .spinner {
+  border-color: var(--amber-l);
+  border-top-color: var(--tung);
+}
+html[data-skin="instrument-desk"] .task-banner .btn:not(.btn-blue):not(.btn-red) {
+  background: var(--surface);
+  border-color: var(--line-hover);
+  color: var(--ink);
+}
+
+/* ---- gallery ---- */
+html[data-skin="instrument-desk"] .gal-row { gap: 10px; }
+html[data-skin="instrument-desk"] .gal-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: var(--sh-card);
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+html[data-skin="instrument-desk"] .gal-card:hover { border-color: var(--blue); box-shadow: var(--sh-card); }
+html[data-skin="instrument-desk"] .gal-card.active { border-color: var(--blue); box-shadow: 0 0 0 2px var(--i-focus); }
+html[data-skin="instrument-desk"] .gal-th { background: #0A0E13; }
+html[data-skin="instrument-desk"] .gal-n {
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .gal-elapsed {
+  padding: 0 8px 7px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-variant-numeric: tabular-nums;
+}
+html[data-skin="instrument-desk"] .gal-t {
+  border-radius: 4px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+}
+
+/* ---- overlays: scrim, modal, toast, drawer, tabs ---- */
+html[data-skin="instrument-desk"] .mask { background: var(--i-scrim); backdrop-filter: blur(3px); }
+html[data-skin="instrument-desk"] .td-mask { background: var(--i-scrim); backdrop-filter: blur(3px); }
+html[data-skin="instrument-desk"] .modal {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 10px;
+  box-shadow: var(--sh-float);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .modal-h {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  letter-spacing: .01em;
+}
+html[data-skin="instrument-desk"] .modal-h .sub { font-family: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+html[data-skin="instrument-desk"] .modal-b { padding: 16px 18px; gap: 14px; color: var(--ink-2); }
+html[data-skin="instrument-desk"] .modal-f {
+  padding: 12px 18px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+}
+html[data-skin="instrument-desk"] .toast {
+  padding: 10px 16px;
+  background: var(--ink);
+  color: var(--bg);
+  border: 1px solid var(--ink);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: var(--sh-float);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+html[data-skin="instrument-desk"] .td-drawer {
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--sh-float);
+}
+html[data-skin="instrument-desk"] .td-tabs {
+  gap: 3px;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .td-tab { border-radius: 4px; color: var(--ink-2); font-weight: 500; }
+html[data-skin="instrument-desk"] .td-tab:hover { color: var(--ink); }
+html[data-skin="instrument-desk"] .td-tab.active {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--accent-ink);
+  box-shadow: var(--sh-sm);
+}
+html[data-skin="instrument-desk"] .td-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .td-card.active-run {
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+}
+html[data-skin="instrument-desk"] .td-prompt { background: var(--soft); border-radius: 4px; color: var(--ink-2); }
+html[data-skin="instrument-desk"] .td-pill.running { background: var(--amber-s); color: var(--tung-ink); }
+html[data-skin="instrument-desk"] .td-pill.queued { background: var(--amber-s); color: var(--tung-ink); }
+html[data-skin="instrument-desk"] .td-pill.done { background: var(--ok-soft); color: var(--ok-ink); }
+html[data-skin="instrument-desk"] .td-pill.failed { background: var(--bad-soft); color: var(--bad-ink); }
+html[data-skin="instrument-desk"] .td-kv td { border-color: var(--line); }
+html[data-skin="instrument-desk"] .td-kv td:first-child { background: var(--soft); color: var(--ink-2); }
+html[data-skin="instrument-desk"] .ref-pop {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 6px;
+  box-shadow: var(--sh-float);
+}
+html[data-skin="instrument-desk"] .restart-card {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 10px;
+  box-shadow: var(--sh-float);
+}
+html[data-skin="instrument-desk"] .restart-overlay { background: var(--i-scrim); }
+html[data-skin="instrument-desk"] .log-dock { background: var(--surface); border-top-color: var(--line); }
+html[data-skin="instrument-desk"] .lb-inner { background: var(--surface); border-radius: 10px; }
+html[data-skin="instrument-desk"] .term-box {
+  background: #080B0F;
+  border-radius: 4px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11px;
+}
+html[data-skin="instrument-desk"] .hud-pre,
+html[data-skin="instrument-desk"] .hud-status {
+  background: #080B0F;
+  border-color: var(--mast-line);
+  border-radius: 4px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+}
+
+/* ---- model packages, VRAM tier cards, recipe cards ---- */
+html[data-skin="instrument-desk"] .pkg {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .pkg:hover { border-color: var(--ink-3); }
+html[data-skin="instrument-desk"] .pkg.on { background: var(--accent-soft); border-color: var(--accent); }
+html[data-skin="instrument-desk"] .pkg.pkg-hl {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--blue-s);
+}
+html[data-skin="instrument-desk"] .vtcard {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 4px;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .vtcard:hover { background: var(--soft); border-color: var(--blue-l); }
+html[data-skin="instrument-desk"] .vtcard.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+html[data-skin="instrument-desk"] .vtcard-t { font-weight: 600; }
+html[data-skin="instrument-desk"] .vtcard-v { color: var(--accent-ink); font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace; font-variant-numeric: tabular-nums; }
+html[data-skin="instrument-desk"] .vtcard.active .vtcard-v { color: var(--accent-ink); }
+html[data-skin="instrument-desk"] .vtcard-s { color: var(--ink-3); }
+html[data-skin="instrument-desk"] .vtcard.active .vtcard-s { color: var(--ink-2); }
+html[data-skin="instrument-desk"] .rcard {
+  background: var(--surface);
+  border: 1px solid var(--line-hover);
+  border-radius: 4px;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .rcard:hover { background: var(--soft); border-color: var(--blue-l); box-shadow: none; transform: none; }
+html[data-skin="instrument-desk"] .rcard.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+html[data-skin="instrument-desk"] .rcard-tag {
+  background: var(--soft);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 10px;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .rcard.active .rcard-tag { background: var(--surface); color: var(--accent-ink); }
+html[data-skin="instrument-desk"] .rcard-s { color: var(--ink-3); }
+html[data-skin="instrument-desk"] .rcard.active .rcard-s { color: var(--ink-2); }
+html[data-skin="instrument-desk"] .recipe-strip {
+  background: var(--accent-soft);
+  border: 1px solid var(--blue-l);
+  border-radius: 4px;
+  box-shadow: none;
+}
+html[data-skin="instrument-desk"] .recipe-badge-hd {
+  color: var(--accent-ink);
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+html[data-skin="instrument-desk"] .recipe-hover-tip {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+
+/* ---- settings tabs with 2px verdigris indicator ---- */
+html[data-skin="instrument-desk"] .cfg-tabs {
+  gap: 2px;
+  padding: 0 18px;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+html[data-skin="instrument-desk"] .cfg-tab {
+  position: relative;
+  padding: 11px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-skin="instrument-desk"] .cfg-tab:hover { background: transparent; color: var(--ink); }
+html[data-skin="instrument-desk"] .cfg-tab.active {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent-ink);
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-skin="instrument-desk"] .cfg-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ==== Theme semantic coverage, component radii, danger contrast, amber discipline ==== */
+
+/* -- update/about cards & verification metadata -- */
+html[data-skin="instrument-desk"] .upd-about-support-card {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .upd-card {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .upd-card.ok { background: var(--ok-soft); border-color: var(--green-l); }
+html[data-skin="instrument-desk"] .upd-card.info { background: var(--accent-soft); border-color: var(--blue-l); }
+html[data-skin="instrument-desk"] .upd-card.warn { background: var(--amber-s); border-color: var(--amber-l); }
+html[data-skin="instrument-desk"] .upd-card.err { background: var(--bad-soft); border-color: var(--red-l); }
+html[data-skin="instrument-desk"] .upd-notes,
+html[data-skin="instrument-desk"] .upd-bak-row,
+html[data-skin="instrument-desk"] .upd-ver-row code {
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .upd-notes,
+html[data-skin="instrument-desk"] .upd-bak-row { border-radius: 4px; }
+html[data-skin="instrument-desk"] .upd-pill:hover {
+  background: var(--blue-s);
+  border-color: var(--blue);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-about-support-card,
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-card {
+  background: var(--soft);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.ok { background: var(--ok-soft); border-color: var(--green-l); }
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.info { background: var(--accent-soft); border-color: var(--blue-l); }
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.warn { background: var(--amber-s); border-color: var(--amber-l); }
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.err { background: var(--bad-soft); border-color: var(--red-l); }
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-notes,
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-bak-row,
+html[data-skin="instrument-desk"][data-theme="dark"] .upd-ver-row code {
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+/* -- settings sections & MCP panel -- */
+html[data-skin="instrument-desk"] .cfg-section {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .mcp-box {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .mcp-code { border-radius: 4px; border-color: var(--line); }
+html[data-skin="instrument-desk"][data-theme="dark"] .cfg-section,
+html[data-skin="instrument-desk"][data-theme="dark"] .mcp-box {
+  background: var(--soft);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .mcp-code { border-color: var(--line); }
+
+/* -- multi-shot / storyboard fields (was dark navy + legacy blue) -- */
+html[data-skin="instrument-desk"] .shot-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .shots-submode-tip {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .shot-card textarea,
+html[data-skin="instrument-desk"] .shot-card .shot-sec-inp {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .shot-rm-sel {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .shot-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .shots-submode-tip {
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .shot-card textarea,
+html[data-skin="instrument-desk"][data-theme="dark"] .shot-card .shot-sec-inp {
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .shot-rm-sel {
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+/* Restore focus/hover border colors after the scoped base rules above (same specificity, must come later). */
+html[data-skin="instrument-desk"] .shot-card textarea:hover,
+html[data-skin="instrument-desk"] .shot-card .shot-sec-inp:hover {
+  border-color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .shot-card textarea:focus,
+html[data-skin="instrument-desk"] .shot-card .shot-sec-inp:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--i-focus);
+}
+
+/* -- prompt guide folds/tables/tags (was navy + legacy blue) -- */
+html[data-skin="instrument-desk"] .pg-fold {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .pg-fold > summary {
+  background: var(--soft);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .pg-fold-body {
+  border-top-color: var(--line);
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"] .pg-table th,
+html[data-skin="instrument-desk"] .pg-table td { border-color: var(--line); }
+html[data-skin="instrument-desk"] .pg-table th {
+  background: var(--soft);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .pg-tag {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-fold {
+  background: var(--surface);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-fold > summary {
+  background: var(--soft);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-fold-body {
+  border-top-color: var(--line);
+  color: var(--ink-2);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-table th,
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-table td { border-color: var(--line); }
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-table th {
+  background: var(--soft);
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .pg-tag {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* -- prompt history fold/rows, tags, reference chips, expert pill -- */
+html[data-skin="instrument-desk"] .ph-fold {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+html[data-skin="instrument-desk"] .ph-row {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+html[data-skin="instrument-desk"] .ph-row:hover {
+  background: var(--soft);
+  border-color: var(--blue-l);
+}
+html[data-skin="instrument-desk"] .ph-tag.saved {
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+  color: var(--tung-ink);
+}
+html[data-skin="instrument-desk"] .ref-pop .ri .tg {
+  background: var(--soft);
+  border-color: var(--blue-l);
+  border-radius: 4px;
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .expert-pill.on {
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+  color: var(--tung-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ph-fold {
+  background: var(--soft);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ph-row {
+  background: var(--field);
+  border-color: var(--line);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ph-row:hover {
+  background: var(--soft);
+  border-color: var(--blue-l);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ph-tag.saved {
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+  color: var(--tung-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .ref-pop .ri .tg {
+  background: var(--soft);
+  border-color: var(--blue-l);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .expert-pill.on {
+  background: var(--amber-s);
+  border-color: var(--amber-l);
+  color: var(--tung-ink);
+}
+
+/* -- task pills: canceled neutral, MCP no longer purple -- */
+html[data-skin="instrument-desk"] .td-pill.canceled { background: var(--soft); color: var(--ink-3); }
+html[data-skin="instrument-desk"] .td-pill.mcp { background: var(--soft); color: var(--ink-2); }
+html[data-skin="instrument-desk"][data-theme="dark"] .td-pill.canceled { background: var(--soft); color: var(--ink-3); }
+html[data-skin="instrument-desk"][data-theme="dark"] .td-pill.mcp { background: var(--soft); color: var(--ink-2); }
+
+/* -- gallery favorite star: mast neutral / copper, no legacy yellow -- */
+html[data-skin="instrument-desk"] .gal-star {
+  border: 1px solid var(--mast-line);
+  border-radius: 999px;
+  background: rgba(8, 11, 15, .74);
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"] .gal-star:hover {
+  background: rgba(8, 11, 15, .88);
+  border-color: rgba(255, 255, 255, .22);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"] .gal-star.on {
+  background: rgba(8, 11, 15, .82);
+  border-color: rgba(69, 214, 196, .60);
+  color: var(--mast-accent);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .gal-star {
+  border-color: var(--mast-line);
+  background: rgba(8, 11, 15, .74);
+  color: var(--mast-ink-3);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .gal-star:hover {
+  background: rgba(8, 11, 15, .88);
+  border-color: rgba(255, 255, 255, .22);
+  color: var(--mast-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .gal-star.on {
+  background: rgba(8, 11, 15, .82);
+  border-color: rgba(69, 214, 196, .60);
+  color: var(--mast-accent);
+}
+
+/* ---- responsive (§4.5.0): ≤1100 narrow rail 56px (expandable .rail-open), ≤1023 stack, ≤900 graceful ---- */
+@media (max-width: 1100px) {
+  html[data-skin="instrument-desk"] .shell {
+    grid-template-columns: 56px 200px minmax(0, 1fr);
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open {
+    grid-template-columns: 212px 200px minmax(0, 1fr);
+  }
+  html[data-skin="instrument-desk"] .bezel .brand {
+    width: auto;
+  }
+  html[data-skin="instrument-desk"] .brand-ver,
+  html[data-skin="instrument-desk"] .bezel-mid {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail .rail-top {
+    padding: 8px 6px 0;
+    justify-content: center;
+  }
+  html[data-skin="instrument-desk"] .rail .rail-top .rail-cap,
+  html[data-skin="instrument-desk"] .rail-scroll .rail-cap,
+  html[data-skin="instrument-desk"] .rail .hw-dock,
+  html[data-skin="instrument-desk"] .rail .rfoot-cap,
+  html[data-skin="instrument-desk"] .rail .rpref span {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail-scroll {
+    padding: 8px 6px;
+  }
+  html[data-skin="instrument-desk"] .rail .rnav {
+    justify-content: center;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+  html[data-skin="instrument-desk"] .rail .rnav > span:not(.count) {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail .rnav .count {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail .rnav .count.live {
+    display: block;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 14px;
+    width: auto;
+    height: 14px;
+    padding: 0 3px;
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.3;
+    border: 0;
+    background: var(--mast-accent-bg);
+    color: var(--mast-accent-ink);
+  }
+  html[data-skin="instrument-desk"] .rail-foot {
+    padding: 8px 6px 10px;
+    align-items: center;
+  }
+  html[data-skin="instrument-desk"] .rail .rpref {
+    justify-content: center;
+    padding: 0;
+  }
+  html[data-skin="instrument-desk"] .rail .seg-mast {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+  }
+  html[data-skin="instrument-desk"] .rail .seg-mast button {
+    height: 26px;
+    padding: 0;
+    gap: 0;
+  }
+  html[data-skin="instrument-desk"] .rail .seg-mast button span {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail .skin-seg {
+    flex-direction: column;
+  }
+  html[data-skin="instrument-desk"] .rail .skin-opt {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+  html[data-skin="instrument-desk"] .rail .lang-trig {
+    justify-content: center;
+    padding: 0;
+    gap: 0;
+  }
+  html[data-skin="instrument-desk"] .rail .langpick {
+    width: 44px;
+    margin: 0 auto;
+  }
+  html[data-skin="instrument-desk"] .rail .lang-menu {
+    left: 8px;
+    right: auto;
+    width: 200px;
+  }
+  html[data-skin="instrument-desk"] .rail .lang-cur,
+  html[data-skin="instrument-desk"] .rail .lang-caret {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rail-top {
+    padding: 10px 10px 0 12px;
+    justify-content: space-between;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rail-top .rail-cap,
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rail-scroll .rail-cap,
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rfoot-cap {
+    display: block;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .hw-dock {
+    display: flex;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rpref span {
+    display: inline;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rnav {
+    justify-content: flex-start;
+    padding: 0 10px;
+    gap: 10px;
+    font-size: 13.5px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rnav > span:not(.count) {
+    display: inline;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rnav .count {
+    display: inline-block;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail-scroll {
+    padding: 8px 10px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail-foot {
+    padding: 10px 12px 14px;
+    align-items: stretch;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .rpref {
+    justify-content: flex-start;
+    padding: 0 8px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .seg-mast {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .seg-mast button {
+    height: 28px;
+    padding: 0 4px;
+    gap: 5px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .seg-mast button span {
+    display: inline;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .skin-seg {
+    flex-direction: row;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .skin-opt {
+    font-size: 11.5px;
+    gap: 5px;
+    padding: 0 6px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .lang-trig {
+    justify-content: flex-start;
+    padding: 0 8px;
+    gap: 8px;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .langpick {
+    width: 100%;
+    margin: 0;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .lang-menu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .lang-cur,
+  html[data-skin="instrument-desk"] .shell.rail-open .rail .lang-caret {
+    display: block;
+  }
+}
+@media (max-width: 1023px) {
+  html[data-skin="instrument-desk"] .studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-skin="instrument-desk"] .view {
+    padding: 12px 16px 22px;
+  }
+  html[data-skin="instrument-desk"] .whead {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  html[data-skin="instrument-desk"] .shell {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  html[data-skin="instrument-desk"] .shell.rail-open {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  html[data-skin="instrument-desk"] .ctx {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .rail-toggle {
+    display: none;
+  }
+  html[data-skin="instrument-desk"] .view {
+    padding: 14px;
+  }
+  html[data-skin="instrument-desk"] .whead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  html[data-skin="instrument-desk"] .whead-r {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-bottom: 0;
+  }
+  html[data-skin="instrument-desk"] .whead h1 {
+    font-size: 23px;
+  }
+  html[data-skin="instrument-desk"] .btn {
+    padding: 0 12px;
+  }
+  html[data-skin="instrument-desk"] .preflight {
+    overflow-x: auto;
+  }
+  html[data-skin="instrument-desk"] .recents,
+  html[data-skin="instrument-desk"] .gal-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Validation states (I2): shell-scoped, appended after base field rules so
+ * .field-err/.field-warn win over input/select/textarea defaults without force flags. */
+html[data-skin="instrument-desk"] .field-err,
+html[data-skin="instrument-desk"] input.field-err,
+html[data-skin="instrument-desk"] select.field-err,
+html[data-skin="instrument-desk"] textarea.field-err {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2.5px var(--err-ring);
+  background: var(--red-s);
+}
+html[data-skin="instrument-desk"] .field-warn,
+html[data-skin="instrument-desk"] input.field-warn,
+html[data-skin="instrument-desk"] select.field-warn,
+html[data-skin="instrument-desk"] textarea.field-warn {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 2.5px var(--warn-ring);
+  background: var(--amber-s);
+}
+
+/* Workbench production board: continuous generation / short-drama dashboard in the context column. */
+html[data-skin="instrument-desk"] .prod-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+html[data-skin="instrument-desk"] .prod-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+html[data-skin="instrument-desk"] .prod-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .prod-stat b { font-size: 15px; line-height: 1.15; color: var(--accent-ink); }
+html[data-skin="instrument-desk"] .prod-stat span { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+html[data-skin="instrument-desk"] .prod-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+html[data-skin="instrument-desk"] .prod-btn {
+  min-height: 30px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+html[data-skin="instrument-desk"] .prod-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+html[data-skin="instrument-desk"] .prod-btn.primary {
+  border-color: rgba(14, 111, 104, .35);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .prod-btn.primary { border-color: rgba(53, 199, 182, .34); }
+html[data-skin="instrument-desk"] .prod-btn:disabled { opacity: .45; cursor: not-allowed; }
+html[data-skin="instrument-desk"] .prod-board .ctx-note { margin: 0; padding: 0; }
+
+/* Workbench flow alignment: the flow column is intentionally narrow (340–392px), so step
+ * headers wrap their action cluster onto a second row instead of squeezing the CJK title,
+ * and multi-option segmented controls wrap cleanly instead of overflowing the column. */
+html[data-skin="instrument-desk"] #flow .pipe-hd,
+html[data-skin="instrument-desk"] #flow .step-hd {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 6px;
+}
+html[data-skin="instrument-desk"] #flow .pipe-hd > .step-t,
+html[data-skin="instrument-desk"] #flow .step-hd > .step-t {
+  flex: 1 1 170px;
+  min-width: 150px;
+  white-space: normal;
+  line-height: 1.4;
+}
+html[data-skin="instrument-desk"] #flow .pipe-hd > div:not(.step-t),
+html[data-skin="instrument-desk"] #flow .step-hd > div:not(.step-t) {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] #flow .seg {
+  flex-wrap: wrap;
+  height: auto;
+}
+html[data-skin="instrument-desk"] #flow .seg > .seg-item {
+  flex: 1 1 72px;
+  min-width: max-content;
+  padding-left: 7px;
+  padding-right: 7px;
+}
+html[data-skin="instrument-desk"] #flow .refmod-bar {
+  flex-wrap: wrap;
+}
+html[data-skin="instrument-desk"] #flow .recipe-hd {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+html[data-skin="instrument-desk"] #flow .recipe-hd > div {
+  flex-wrap: wrap;
+}
+
+/* Workbench asset center (#view-assets): works / reference assets / prompts / models & recipes. */
+html[data-skin="instrument-desk"] #view-assets {
+  gap: 14px;
+}
+/* Asset center secondary navigation lives in the context column; hide studio creation controls while active. */
+html[data-skin="instrument-desk"] .ctx.ctx-asset-mode > :not(.ctx-asset) {
+  display: none;
+}
+html[data-skin="instrument-desk"] .ctx-asset {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .ctx-asset[hidden] {
+  display: none;
+}
+html[data-skin="instrument-desk"] .ctx-asset .ctx-cap:first-child {
+  padding-top: 2px;
+}
+html[data-skin="instrument-desk"] .ctx-asset .asset-nav-item {
+  min-height: 52px;
+}
+html[data-skin="instrument-desk"] .asset-nav-item .count {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+html[data-skin="instrument-desk"] .asset-nav-item.active .count {
+  background: var(--surface);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .asset-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .asset-toolbar input[type="search"],
+html[data-skin="instrument-desk"] .asset-toolbar select {
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+html[data-skin="instrument-desk"] .asset-toolbar input[type="search"] {
+  flex: 1 1 220px;
+  min-width: 170px;
+}
+html[data-skin="instrument-desk"] .asset-toolbar select {
+  min-width: 116px;
+}
+html[data-skin="instrument-desk"] .asset-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .asset-meta {
+  min-height: 16px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .asset-work-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+html[data-skin="instrument-desk"] .asset-work-card,
+html[data-skin="instrument-desk"] .asset-ref-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .asset-work-th {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: #080B0F;
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .asset-work-th img,
+html[data-skin="instrument-desk"] .asset-work-th video,
+html[data-skin="instrument-desk"] .asset-ref-th {
+  position: relative;
+}
+html[data-skin="instrument-desk"] .asset-ref-th-media {
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+}
+html[data-skin="instrument-desk"] .asset-ref-th img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+html[data-skin="instrument-desk"] .asset-ref-th video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+html[data-skin="instrument-desk"] .asset-ref-th-audio {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9FB4CF;
+  background: linear-gradient(135deg, #152238 0%, #0B1220 100%);
+}
+html[data-skin="instrument-desk"] .asset-ref-th-audio svg {
+  width: 34px;
+  height: 34px;
+}
+html[data-skin="instrument-desk"] .asset-ref-badge {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(8, 11, 15, 0.74);
+  color: #E6EEF8;
+  font-size: 10px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+html[data-skin="instrument-desk"] .asset-work-kind {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(8, 11, 15, .78);
+  color: var(--mast-ink);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+html[data-skin="instrument-desk"] .asset-work-body,
+html[data-skin="instrument-desk"] .asset-ref-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px 10px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-work-name,
+html[data-skin="instrument-desk"] .asset-ref-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .asset-work-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 15px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+html[data-skin="instrument-desk"] .asset-work-actions,
+html[data-skin="instrument-desk"] .asset-ref-actions,
+html[data-skin="instrument-desk"] .asset-prompt-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+html[data-skin="instrument-desk"] .asset-mini-btn {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .asset-mini-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .asset-mini-btn.primary {
+  border-color: rgba(14, 111, 104, .35);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"][data-theme="dark"] .asset-mini-btn.primary {
+  border-color: rgba(53, 199, 182, .34);
+}
+html[data-skin="instrument-desk"] .asset-mini-btn.danger:hover:not(:disabled) {
+  border-color: rgba(178, 58, 50, .45);
+  background: var(--bad-soft);
+  color: var(--bad-ink);
+}
+html[data-skin="instrument-desk"] .asset-mini-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+html[data-skin="instrument-desk"] .asset-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 26px 16px;
+  border: 1px dashed var(--line-hover);
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+html[data-skin="instrument-desk"] .asset-empty b {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+html[data-skin="instrument-desk"] .asset-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 2px;
+}
+html[data-skin="instrument-desk"] .asset-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+html[data-skin="instrument-desk"] .asset-ref-th {
+  aspect-ratio: 4 / 3;
+  background: #080B0F;
+  overflow: hidden;
+}
+html[data-skin="instrument-desk"] .asset-ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-ref-head .asset-mini-btn {
+  flex: none;
+}
+html[data-skin="instrument-desk"] .asset-ref-cat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+html[data-skin="instrument-desk"] .asset-ref-cat select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11.5px;
+}
+html[data-skin="instrument-desk"] .asset-ref-used {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .asset-ref-used.on {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+html[data-skin="instrument-desk"] .asset-ref-note {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11.5px;
+}
+html[data-skin="instrument-desk"] .asset-prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html[data-skin="instrument-desk"] .asset-prompt-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .asset-prompt-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .asset-prompt-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+html[data-skin="instrument-desk"] .asset-prompt-title {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .asset-prompt-ops {
+  justify-content: flex-end;
+}
+html[data-skin="instrument-desk"] .asset-prompt-ops .asset-mini-btn {
+  flex: none;
+}
+html[data-skin="instrument-desk"] .asset-kv {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+html[data-skin="instrument-desk"] .asset-kv > div {
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-kv b {
+  display: block;
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--accent-ink);
+}
+html[data-skin="instrument-desk"] .asset-kv span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-skin="instrument-desk"] .asset-model-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+html[data-skin="instrument-desk"] .asset-model-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-model-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+html[data-skin="instrument-desk"] .asset-model-hd h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+html[data-skin="instrument-desk"] .asset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 190px;
+  overflow: auto;
+}
+html[data-skin="instrument-desk"] .asset-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-list-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+html[data-skin="instrument-desk"] .asset-list-row .asset-mini-btn {
+  flex: none;
+}
+html[data-skin="instrument-desk"] .asset-list-empty {
+  padding: 8px;
+  border-radius: 5px;
+  background: var(--soft);
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+/* ---- asset center: bulk selection & batch actions ---- */
+html[data-skin="instrument-desk"] .asset-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .asset-bulkbar .asset-check {
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .asset-selcount {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+html[data-skin="instrument-desk"] .asset-bulk-sp {
+  flex: 1 1 auto;
+}
+html[data-skin="instrument-desk"] .asset-bulkbar .btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+html[data-skin="instrument-desk"] .asset-work-card,
+html[data-skin="instrument-desk"] .asset-ref-card,
+html[data-skin="instrument-desk"] .asset-prompt-row {
+  position: relative;
+}
+html[data-skin="instrument-desk"] .asset-pick-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: rgba(8, 11, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .asset-pick-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+html[data-skin="instrument-desk"] .asset-ref-card .asset-pick-check {
+  left: auto;
+  right: 6px;
+}
+html[data-skin="instrument-desk"] .asset-work-card.selected,
+html[data-skin="instrument-desk"] .asset-ref-card.selected,
+html[data-skin="instrument-desk"] .asset-prompt-row.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--sh-card);
+}
+html[data-skin="instrument-desk"] .asset-prompt-row .asset-pick-check {
+  position: static;
+  background: var(--soft);
+  border-color: var(--line);
+}
+
+@media (max-width: 1100px) {
+  html[data-skin="instrument-desk"] .asset-model-grid {
+    grid-template-columns: 1fr;
+  }
+  html[data-skin="instrument-desk"] .asset-kv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  html[data-skin="instrument-desk"] .asset-prompt-row {
+    grid-template-columns: 1fr;
+  }
+  html[data-skin="instrument-desk"] .asset-prompt-ops {
+    justify-content: flex-start;
+  }
+}
+
+/* ---- studio workspace: layout rhythm, prompt emphasis & sticky action bar ---- */
+html[data-skin="instrument-desk"] .card.prompt-card {
+  border-color: var(--line-hover);
+  box-shadow: var(--sh-card), inset 3px 0 0 var(--accent);
+}
+html[data-skin="instrument-desk"] .cta-row {
+  position: sticky;
+  bottom: 10px;
+  z-index: 5;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--sh-card);
+}
+html[data-skin="instrument-desk"] .batch-bar {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+html[data-skin="instrument-desk"] .prompt-edit-foot .btn {
+  height: 26px;
+  line-height: 24px;
+}
+
+/* ---- studio balance: right stage column stays in view & fills viewport (v0.6.2+) ---- */
+html[data-skin="instrument-desk"] .asset-toolbar input[type="search"] {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 180px;
+}
+html[data-skin="instrument-desk"] .asset-toolbar select {
+  flex: 0 1 150px;
+  width: auto;
+  min-width: 120px;
+}
+html[data-skin="instrument-desk"] .stage-col {
+  position: sticky;
+  top: 10px;
+  align-self: start;
+  min-height: calc(100vh - 58px);
+  max-height: calc(100vh - 58px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  padding-right: 2px;
+}
+html[data-skin="instrument-desk"] .stage-host {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html[data-skin="instrument-desk"] .stage-host > #begStageHost,
+html[data-skin="instrument-desk"] .stage-host > #proStageHost {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html[data-skin="instrument-desk"] .stage-col .stage-card {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+html[data-skin="instrument-desk"] .stage-col .stage-card > #st-swap:not(.hidden),
+html[data-skin="instrument-desk"] .stage-col .stage-card > #st-video:not(.hidden),
+html[data-skin="instrument-desk"] .stage-col .stage-card > #st-image:not(.hidden),
+html[data-skin="instrument-desk"] .stage-col .stage-card > #st-upscale:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+html[data-skin="instrument-desk"] .stage-col .stage-card .empty-stage {
+  flex: 1 0 auto;
+}
+@media (max-width: 1023px) {
+  html[data-skin="instrument-desk"] .stage-col {
+    position: static;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+}

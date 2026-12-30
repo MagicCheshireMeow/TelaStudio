@@ -1,0 +1,418 @@
+<!-- Tela Studio · Instrument Desk shell (switchable). Structure aligns with
+     skins/Tela-Studio-Skin-Instrument-Desk/prototype/index.html: dark machine bezel
+     (40px) + three-column shell (rail 212/64px + context 248px + work) with a
+     studio grid (flow + stage column). Shared fragments are mounted through
+     [data-fragment] slots by core/shell-runtime.js; all business logic stays in
+     core/app-core.js. Prototype demo data / demo images / inline DICT are NOT copied. -->
+
+<!-- ================= BEZEL (dark machine body, 40px; drag regions on non-interactive nodes only) ================= -->
+<header class="bezel" id="titlebar">
+  <div class="brand">
+    <img id="brandLogo" class="brand-logo" src="./assets/logo.png" alt="" width="22" height="22" draggable="false" />
+    <span class="brand-name" data-tauri-drag-region>Tela Studio</span>
+    <button type="button" class="brand-ver mono" id="verTag" data-i18n-skip
+            data-title-key="about.viewInfo" title="查看版本与关于信息" aria-label="查看版本与关于信息"
+            onclick="openModal('updateModal')">…</button>
+  </div>
+  <div class="bezel-mid" data-tauri-drag-region aria-hidden="true"></div>
+  <div class="winbtns">
+    <button type="button" id="winMin" data-i18n-skip data-title-key="win.minimize" title="最小化" aria-label="最小化" onclick="winMinimize()">
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 6h8"/></svg>
+    </button>
+    <button type="button" id="winMax" data-i18n-skip data-title-key="win.maximize" title="最大化" aria-label="最大化" onclick="winToggleMaximize()">
+      <svg id="icoMax" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1"/></svg>
+      <svg id="icoRestore" class="hidden" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3.2" y="1.8" width="6.8" height="6.8" rx="1"/><path d="M2 4.4v4.6a1 1 0 0 0 1 1h4.6"/></svg>
+    </button>
+    <button type="button" class="close" id="winClose" data-i18n-skip data-title-key="win.close" title="关闭" aria-label="关闭" onclick="winClose()">
+      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="shell" id="shell">
+  <!-- ================= RAIL (deep machine body, 212px; collapses to 64px / narrow 56px) ================= -->
+  <nav class="rail" id="navRail" aria-label="Main navigation">
+    <div class="rail-top">
+      <span class="rail-cap" data-i18n-key="工作区">工作区</span>
+      <button type="button" class="rail-toggle" id="btnRailCollapse" data-i18n-skip data-shell-action="toggleRail"
+              title="折叠" aria-label="折叠" aria-expanded="true">
+        <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+    </div>
+    <div class="rail-scroll">
+      <button type="button" class="rnav" id="idNavStudio" data-shell-action="focusStudio" aria-current="page">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>
+        <span data-i18n-key="创作台">创作台</span>
+      </button>
+      <button type="button" class="rnav" id="idNavLibrary" data-shell-action="openLibrary">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+        <span data-i18n-key="资产中心">资产中心</span>
+        <span class="count mono" id="idNavLibraryCount" data-i18n-skip hidden></span>
+      </button>
+      <button type="button" class="rnav" id="btnTaskDrawer" data-title-key="任务队列" title="任务队列" onclick="openTaskDrawer('queue')">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9l2 2-2 2M12 13h4M8 15h2M12 9h4"/></svg>
+        <span data-i18n-key="任务队列">任务队列</span>
+        <span class="count idle mono" id="taskDrawerBadge" data-i18n-skip>0</span>
+      </button>
+      <button type="button" class="rnav" id="navModels" data-title-key="模型管家" title="模型管家" onclick="openModal('modelsModal')">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+        <span data-i18n-key="模型管家">模型管家</span>
+        <span class="count good mono" id="idNavModelCount" data-i18n-skip hidden></span>
+      </button>
+      <button type="button" class="rnav" id="btnPromptGuideTop" data-title-key="参考手册" title="参考手册" onclick="openPromptGuideModal()">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h5v17H6a2 2 0 0 0-2 2z"/><path d="M20 5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 1 2 2z"/></svg>
+        <span data-i18n-key="参考手册">参考手册</span>
+      </button>
+
+      <div class="rail-cap" data-i18n-key="设备">设备</div>
+      <!-- Device monitor slot: shared device-monitor fragment (#hwDock + all child IDs) stays inside #navRail. -->
+      <div data-fragment="device-monitor"></div>
+    </div>
+
+    <div class="rail-foot">
+      <button type="button" class="rpref rpill hidden" id="autoShutdownPill" data-title-key="自动关机" title="自动关机" onclick="cancelAutoShutdown()">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M7 6.5a8 8 0 1 0 10 0"/></svg>
+        <span id="autoShutdownPillLbl">自动关机 --</span>
+      </button>
+      <button type="button" class="rpref" id="btnSettings" data-title-key="设置" title="设置" onclick="openModal('settingsModal')">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9c.15.6.7 1.03 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+        <span data-i18n-key="设置">设置</span>
+      </button>
+      <div class="rfoot-cap" data-i18n-key="外观">外观</div>
+      <div class="seg-mast" id="themeSeg" role="group" aria-label="主题">
+        <button type="button" data-theme-set="auto" aria-pressed="true" data-title-key="theme.auto" title="跟随系统" onclick="setTheme('auto')">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 3a9 9 0 0 1 0 18" fill="currentColor" stroke="none"/></svg>
+          <span data-i18n-key="系统">系统</span>
+        </button>
+        <button type="button" data-theme-set="light" aria-pressed="false" data-title-key="theme.light" title="浅色模式" onclick="setTheme('light')">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <span data-i18n-key="浅色">浅色</span>
+        </button>
+        <button type="button" data-theme-set="dark" aria-pressed="false" data-title-key="theme.dark" title="暗色模式" onclick="setTheme('dark')">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span data-i18n-key="深色">深色</span>
+        </button>
+      </div>
+      <div class="rfoot-cap" data-i18n-key="语言">语言</div>
+      <div class="langpick" id="langPick">
+        <button type="button" class="lang-trig" id="langBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="langMenu"
+                aria-label="语言" data-title-key="语言" title="语言">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>
+          <span class="lang-cur" id="langCur">简体中文</span>
+          <svg class="ic lang-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+        <div class="lang-menu" id="langMenu" role="listbox" aria-label="语言" hidden></div>
+        <label class="sr-only" for="languageSelect" data-title-key="语言" title="语言">语言</label>
+        <select id="languageSelect" class="sr-only" data-i18n-skip aria-label="Language / 语言"
+                onchange="I18n.setLanguage(this.value)">
+          <option value="zh-CN" data-language="zh-CN" lang="zh-CN">简体中文</option>
+        </select>
+      </div>
+      <div class="rfoot-cap skin-pick-lbl" data-i18n-key="界面风格">界面风格</div>
+      <div class="skin-seg" id="uiSkinSeg" role="radiogroup" aria-label="界面风格">
+        <button type="button" class="skin-opt active" id="btnSkinPrecision" role="radio" aria-checked="true"
+                data-skin-set="precision" data-i18n-key="极简" data-title-key="极简" title="极简" onclick="setUiSkin('precision')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>极简</button>
+        <button type="button" class="skin-opt" id="btnSkinInstrument" role="radio" aria-checked="false"
+                data-skin-set="instrument-desk" data-i18n-key="工作台" data-title-key="工作台" title="工作台" onclick="setUiSkin('instrument-desk')"><svg class="skin-rail-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>工作台</button>
+      </div>
+      <!-- Hidden compatibility node (theme control is the prototype #themeSeg); core syncThemeControls/toggleTheme target these IDs. -->
+      <button type="button" class="hidden" id="btnThemeToggle" data-i18n-skip hidden tabindex="-1" aria-hidden="true"
+              data-title-key="theme.auto" title="跟随系统" aria-label="跟随系统" onclick="toggleTheme()">
+        <svg id="icoAuto" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <svg id="icoSun" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <svg id="icoMoon" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= CONTEXT COLUMN (248px) ================= -->
+  <aside class="ctx" id="ctx" aria-label="Context">
+    <!-- Asset center secondary navigation: replaces studio creation controls while #view-assets is active. -->
+    <div class="ctx-asset" id="assetNav" aria-label="资产分类" hidden>
+      <div class="ctx-cap" data-i18n-key="资产分类">资产分类</div>
+      <button type="button" class="ctx-item asset-nav-item active" id="assetTabWorks" data-asset-tab="works" aria-current="true">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+        <span><b data-i18n-key="作品">作品</b><span class="cs" data-i18n-key="生成作品与参数复用">生成作品与参数复用</span></span>
+        <span class="count mono" id="assetCountWorks" data-i18n-skip>0</span>
+      </button>
+      <button type="button" class="ctx-item asset-nav-item" id="assetTabRefs" data-asset-tab="refs">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span><b data-i18n-key="参考素材">参考素材</b><span class="cs" data-i18n-key="角色 / 场景 / 道具参考">角色 / 场景 / 道具参考</span></span>
+        <span class="count mono" id="assetCountRefs" data-i18n-skip>0</span>
+      </button>
+      <button type="button" class="ctx-item asset-nav-item" id="assetTabPrompts" data-asset-tab="prompts">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg>
+        <span><b data-i18n-key="提示词">提示词</b><span class="cs" data-i18n-key="已保存与临时提示词">已保存与临时提示词</span></span>
+        <span class="count mono" id="assetCountPrompts" data-i18n-skip>0</span>
+      </button>
+      <button type="button" class="ctx-item asset-nav-item" id="assetTabModels" data-asset-tab="models">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+        <span><b data-i18n-key="模型与配方">模型与配方</b><span class="cs" data-i18n-key="底座 / LoRA / RefMod / 配方">底座 / LoRA / RefMod / 配方</span></span>
+        <span class="count mono" id="assetCountModels" data-i18n-skip>0</span>
+      </button>
+    </div>
+    <div class="ctx-cap" data-i18n-key="任务类型">任务类型</div>
+    <button type="button" class="ctx-item active" id="tab-video" data-task="video" aria-current="true" onclick="setTask('video')">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+      <span><b data-i18n-key="tab.video">视频生成</b><span class="cs" data-i18n-key="文生 · 首尾帧 · 多参">文生 · 首尾帧 · 多参</span></span>
+    </button>
+    <button type="button" class="ctx-item" id="tab-swap" data-task="swap" onclick="setTask('swap')">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 7l4-4M4 7l4 4M20 17H4M20 17l-4-4M20 17l-4 4"/></svg>
+      <span><b data-i18n-key="tab.swap">视频换人</b><span class="cs" data-i18n-key="角色替换 · 锁帧对齐">角色替换 · 锁帧对齐</span></span>
+    </button>
+    <button type="button" class="ctx-item" id="tab-image" data-task="image" onclick="setTask('image')">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+      <span><b data-i18n-key="tab.image">超清生图</b><span class="cs" data-i18n-key="4–16MP · 6 步直出">4–16MP · 6 步直出</span></span>
+    </button>
+    <button type="button" class="ctx-item" id="tab-upscale" data-task="upscale" onclick="setTask('upscale')">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="m9 9 6 6M15 9l-6 6"/></svg>
+      <span><b data-i18n-key="tab.upscale">高清超分</b><span class="cs">RelayVSR · SeedVR2</span></span>
+    </button>
+
+    <div class="ctx-cap" data-i18n-key="工作模式">工作模式</div>
+    <div class="mode2" id="modeSeg" role="group" aria-label="工作模式">
+      <button type="button" id="btn-beg" data-mode="beginner" class="active" aria-checked="true" onclick="setMode('beginner', true)">
+        <b data-i18n-key="新手模式">新手模式</b><span data-i18n-key="3 步直出">3 步直出</span>
+      </button>
+      <button type="button" id="btn-pro" data-mode="pro" aria-checked="false" onclick="setMode('pro', true)">
+        <b data-i18n-key="专业模式">专业模式</b><span data-i18n-key="分段管线 · 全参数">分段管线 · 全参数</span>
+      </button>
+    </div>
+
+    <div class="ctx-cap" data-i18n-key="短剧生产">短剧生产</div>
+    <section class="prod-board" id="idProdBoard" aria-label="短剧生产">
+      <div class="prod-stats">
+        <div class="prod-stat"><b class="mono" id="idProdShots" data-i18n-skip>0</b><span data-i18n-key="分镜">分镜</span></div>
+        <div class="prod-stat"><b class="mono" id="idProdClips" data-i18n-skip>0</b><span data-i18n-key="已出片">已出片</span></div>
+        <div class="prod-stat"><b class="mono" id="idProdRefs" data-i18n-skip>0</b><span data-i18n-key="参考图">参考图</span></div>
+        <div class="prod-stat"><b class="mono" id="idProdQueue" data-i18n-skip>0</b><span data-i18n-key="队列">队列</span></div>
+      </div>
+      <div class="prod-actions">
+        <button type="button" class="prod-btn primary" id="idProdStoryboard" data-shell-action="shortDramaBoard"><span data-i18n-key="新建故事板">新建故事板</span></button>
+        <button type="button" class="prod-btn" id="idProdAddShot" data-shell-action="addShot"><span data-i18n-key="添加一镜">添加一镜</span></button>
+        <button type="button" class="prod-btn" id="idProdBatch" data-shell-action="storyboardRun"><span data-i18n-key="生成整条分镜">生成整条分镜</span></button>
+        <button type="button" class="prod-btn" id="idProdConcat" data-shell-action="concatShots"><span data-i18n-key="拼接成片">拼接成片</span></button>
+        <button type="button" class="prod-btn" id="idProdRef" data-shell-action="addRef"><span data-i18n-key="添加全局参考图">添加全局参考图</span></button>
+        <button type="button" class="prod-btn" id="idProdQueueOpen" data-shell-action="openQueue"><span data-i18n-key="查看队列">查看队列</span></button>
+      </div>
+      <p class="ctx-note" data-i18n-key="连续生产：先用角色/场景参考图锁定一致性，再逐镜单抽或整条生成，最后拼接成片。">连续生产：先用角色/场景参考图锁定一致性，再逐镜单抽或整条生成，最后拼接成片。</p>
+    </section>
+
+    <div class="ctx-cap" data-i18n-key="快捷配方">快捷配方</div>
+    <!-- Real recipes rendered by shell.js from getRecipeView()/recipes-change (no demo recipes). -->
+    <div class="recipe-list" id="idRecipeList"></div>
+    <button type="button" class="recipe recipe-reset" id="idRecipeReset" data-shell-action="resetRecipe">
+      <b data-i18n-key="重置自动">重置自动</b><span data-i18n-skip>auto</span>
+    </button>
+
+    <div class="ctx-cap" data-i18n-key="扩展工具">扩展工具</div>
+    <button type="button" class="ctx-item slim" id="idToolComfy" data-shell-action="openComfy"><b data-i18n-key="导入 ComfyUI 配方">导入 ComfyUI 配方</b><span class="cn">JSON</span></button>
+    <button type="button" class="ctx-item slim" id="idToolRefmod" data-shell-action="openRefmod"><b data-i18n-key="编译 RefMod 模块">编译 RefMod 模块</b><span class="cn">⤢</span></button>
+    <button type="button" class="ctx-item slim" id="idToolExpand" data-shell-action="openPromptExpand"><b data-i18n-key="放大编写提示词">放大编写提示词</b><span class="cn">⤢</span></button>
+    <p class="ctx-note" data-i18n-key="配方会记住上一次的模型、步数与画幅。切换任务时，未选中的参数保持原样。">配方会记住上一次的模型、步数与画幅。切换任务时，未选中的参数保持原样。</p>
+  </aside>
+
+  <!-- ================= WORK AREA (sole main scroll host #appScroll inside) ================= -->
+  <main class="work" id="work">
+    <div class="app-scroll" id="appScroll">
+      <div data-fragment="banner"></div>
+
+      <section class="view" id="view-studio">
+        <div class="whead">
+          <div class="whead-l">
+            <div class="crumb"><span data-i18n-key="创作台">创作台</span><i>/</i><b id="crumbTask">视频生成</b></div>
+            <h1><span id="idTaskTitle">视频生成</span><span class="h1-tag mono" id="idTaskTag">BEGINNER · 3 STEPS</span></h1>
+            <p class="wsub" id="idTaskDesc">不传图就是纯文字生成有声视频</p>
+          </div>
+          <div class="whead-r">
+            <span class="ready" id="idReady" role="status"><i class="dot" id="idReadyDot"></i><b class="mono" id="idReadyText" data-i18n-skip>--</b></span>
+            <button type="button" class="btn" id="importMediaBtn" data-title-key="导入素材" title="导入素材" onclick="pickTaskMedia()">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span data-i18n-key="导入素材">导入素材</span>
+            </button>
+            <button type="button" class="btn" id="idQueueAdd" data-title-key="加入队列" title="加入队列" onclick="submitGeneration(false, true)">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg>
+              <span data-i18n-key="加入队列">加入队列</span>
+            </button>
+            <button type="button" class="btn primary" id="startBtn" onclick="submitGeneration()">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span id="startBtnLabel">开始生成有声视频</span>
+              <span class="kbd">Ctrl ↵</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="preflight" id="idPreflight" role="status"></div>
+
+        <div class="studio-grid">
+          <!-- Flow column (minmax(340px,392px) per prototype): shared real task form fragments. -->
+          <div id="flow" class="steps">
+            <div data-fragment="forms-beginner"></div>
+            <div data-fragment="forms-pro"></div>
+          </div>
+
+          <!-- Stage column (minmax(0,1fr)): real stage hosts moved here by shell.js + real recent gallery. -->
+          <aside class="stage-col" id="stageCol" aria-label="Stage">
+            <div class="stage-host" id="idStageHost"></div>
+            <section class="card recent-card" id="idRecent" aria-label="最近作品">
+              <div class="recent-h">
+                <h3 data-i18n-key="最近作品">最近作品</h3>
+                <button type="button" class="linkbtn" id="idRecentOpenDir" onclick="openOutputFolder()"><span data-i18n-key="打开输出目录">打开输出目录</span></button>
+              </div>
+              <div class="recents" id="idRecents"></div>
+              <div class="emptybox hidden" id="idRecentEmpty">
+                <b data-i18n-key="暂无历史作品">暂无历史作品</b>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Workbench asset center: complete asset management for continuous production / short drama -->
+      <section class="view hidden" id="view-assets" aria-label="资产中心">
+        <div class="whead">
+          <div class="whead-l">
+            <div class="crumb"><span data-i18n-key="工作台">工作台</span><i>/</i><b data-i18n-key="资产中心">资产中心</b></div>
+            <h1><span data-i18n-key="资产中心">资产中心</span><span class="h1-tag mono">ASSET HUB</span></h1>
+            <p class="wsub" data-i18n-key="集中管理作品、参考素材、提示词与模型配方，服务连续生产与短剧制作。">集中管理作品、参考素材、提示词与模型配方，服务连续生产与短剧制作。</p>
+          </div>
+          <div class="whead-r">
+            <button type="button" class="btn" id="assetBackStudio" data-asset-act="back-studio"><span data-i18n-key="返回创作台">返回创作台</span></button>
+            <button type="button" class="btn" data-asset-act="open-dir"><span data-i18n-key="打开输出目录">打开输出目录</span></button>
+          </div>
+        </div>
+
+        <section class="asset-panel" id="assetPanelWorks" role="tabpanel" aria-label="作品库">
+          <div class="asset-toolbar">
+            <input type="search" id="assetWorkSearch" placeholder="搜索作品名、提示词或时间..." />
+            <select id="assetWorkKind" aria-label="作品类型">
+              <option value="all">全部作品</option>
+              <option value="video">视频生成</option>
+              <option value="swap">视频换人</option>
+              <option value="image">超清生图</option>
+              <option value="upscale">高清超分</option>
+            </select>
+            <select id="assetWorkSort" aria-label="排序方式">
+              <option value="newest">最新优先</option>
+              <option value="name">按名称</option>
+            </select>
+            <label class="asset-check"><input type="checkbox" id="assetWorkStarred" /><span data-i18n-key="仅看收藏">仅看收藏</span></label>
+            <button type="button" class="btn btn-sm" id="assetWorkRefresh" data-asset-act="work-refresh"><span data-i18n-key="刷新">刷新</span></button>
+          </div>
+          <div class="asset-meta" id="assetWorkMeta" data-i18n-skip></div>
+          <div class="asset-bulkbar" id="assetWorksBulk">
+            <label class="asset-check"><input type="checkbox" id="assetWorkSelectAll" /><span data-i18n-key="全选本页">全选本页</span></label>
+            <span class="asset-selcount mono" id="assetWorkSelCount" data-i18n-skip>已选 0 项</span>
+            <span class="asset-bulk-sp"></span>
+            <button type="button" class="btn btn-sm btn-red" id="assetWorksBatchDelete" data-asset-act="works-batch-delete" disabled><span data-i18n-key="批量删除">批量删除</span></button>
+            <button type="button" class="btn btn-sm" id="assetWorksClearAll" data-asset-act="works-clear-all"><span data-i18n-key="一键清空">一键清空</span></button>
+          </div>
+          <div class="asset-work-grid" id="assetWorksGrid"></div>
+          <div class="asset-empty hidden" id="assetWorksEmpty">
+            <b data-i18n-key="暂无作品">暂无作品</b>
+            <span data-i18n-key="生成的视频、换人、生图与超分作品会自动出现在这里，可收藏、删除或在创作台打开。">生成的视频、换人、生图与超分作品会自动出现在这里，可收藏、删除或在创作台打开。</span>
+          </div>
+          <div class="asset-pager hidden" id="assetWorksPager">
+            <button type="button" class="btn btn-sm" id="assetWorksPrev" data-asset-act="works-prev"><span data-i18n-key="上一页">上一页</span></button>
+            <span class="sub mono" id="assetWorksPageInfo" data-i18n-skip></span>
+            <button type="button" class="btn btn-sm" id="assetWorksNext" data-asset-act="works-next"><span data-i18n-key="下一页">下一页</span></button>
+          </div>
+        </section>
+
+        <section class="asset-panel hidden" id="assetPanelRefs" role="tabpanel" aria-label="参考素材库">
+          <div class="asset-toolbar">
+            <input type="search" id="assetRefSearch" placeholder="搜索参考素材名称或备注..." />
+            <select id="assetRefType" aria-label="类型">
+              <option value="all" data-i18n-key="全部类型">全部类型</option>
+              <option value="image" data-i18n-key="图片">图片</option>
+              <option value="video" data-i18n-key="视频">视频</option>
+              <option value="audio" data-i18n-key="音频">音频</option>
+              <option value="file" data-i18n-key="潜空间片段">潜空间片段</option>
+            </select>
+            <select id="assetRefCategory" aria-label="参考素材分类">
+              <option value="all">全部分类</option>
+              <option value="character">角色</option>
+              <option value="scene">场景</option>
+              <option value="prop">道具</option>
+              <option value="other">其他</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="assetRefAdd" data-asset-act="ref-add"><span data-i18n-key="导入参考素材">导入参考素材</span></button>
+          </div>
+          <div class="asset-meta" id="assetRefMeta" data-i18n-skip></div>
+          <div class="asset-bulkbar" id="assetRefsBulk">
+            <label class="asset-check"><input type="checkbox" id="assetRefSelectAll" /><span data-i18n-key="全选本页">全选本页</span></label>
+            <span class="asset-selcount mono" id="assetRefSelCount" data-i18n-skip>已选 0 项</span>
+            <span class="asset-bulk-sp"></span>
+            <button type="button" class="btn btn-sm btn-red" id="assetRefsBatchDelete" data-asset-act="refs-batch-delete" disabled><span data-i18n-key="批量删除">批量删除</span></button>
+            <button type="button" class="btn btn-sm" id="assetRefsClearAll" data-asset-act="refs-clear-all"><span data-i18n-key="一键清空">一键清空</span></button>
+          </div>
+          <div class="asset-ref-grid" id="assetRefsGrid"></div>
+          <div class="asset-empty hidden" id="assetRefsEmpty">
+            <b data-i18n-key="暂无参考素材">暂无参考素材</b>
+            <span data-i18n-key="导入角色、场景或道具参考图后，可在这里分类管理，并一键加入故事板全局参考图。">导入角色、场景或道具参考图后，可在这里分类管理，并一键加入故事板全局参考图。</span>
+          </div>
+        </section>
+
+        <section class="asset-panel hidden" id="assetPanelPrompts" role="tabpanel" aria-label="提示词库">
+          <div class="asset-toolbar">
+            <input type="search" id="assetPromptSearch" placeholder="搜索提示词内容或标题..." />
+            <select id="assetPromptScope" aria-label="提示词范围">
+              <option value="all">全部提示词</option>
+              <option value="saved">已保存</option>
+              <option value="temp">临时记录</option>
+            </select>
+            <select id="assetPromptKind" aria-label="任务类型">
+              <option value="all">全部任务</option>
+              <option value="video">视频生成</option>
+              <option value="swap">视频换人</option>
+              <option value="image">超清生图</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="assetPromptRefresh" data-asset-act="prompt-refresh"><span data-i18n-key="刷新">刷新</span></button>
+          </div>
+          <div class="asset-meta" id="assetPromptMeta" data-i18n-skip></div>
+          <div class="asset-bulkbar" id="assetPromptsBulk">
+            <label class="asset-check"><input type="checkbox" id="assetPromptSelectAll" /><span data-i18n-key="全选本页">全选本页</span></label>
+            <span class="asset-selcount mono" id="assetPromptSelCount" data-i18n-skip>已选 0 项</span>
+            <span class="asset-bulk-sp"></span>
+            <button type="button" class="btn btn-sm btn-red" id="assetPromptsBatchDelete" data-asset-act="prompts-batch-delete" disabled><span data-i18n-key="批量删除">批量删除</span></button>
+            <button type="button" class="btn btn-sm" id="assetPromptsClearAll" data-asset-act="prompts-clear-all"><span data-i18n-key="一键清空">一键清空</span></button>
+          </div>
+          <div class="asset-prompt-list" id="assetPromptsList"></div>
+          <div class="asset-empty hidden" id="assetPromptsEmpty">
+            <b data-i18n-key="暂无提示词资产">暂无提示词资产</b>
+            <span data-i18n-key="在创作台保存提示词后，可在这里按任务筛选、填入或删除。">在创作台保存提示词后，可在这里按任务筛选、填入或删除。</span>
+          </div>
+        </section>
+
+        <section class="asset-panel hidden" id="assetPanelModels" role="tabpanel" aria-label="模型与配方">
+          <div class="asset-kv" id="assetModelStats"></div>
+          <div class="asset-model-grid">
+            <section class="asset-model-card">
+              <div class="asset-model-hd"><h3 data-i18n-key="模型底座">模型底座</h3><button type="button" class="btn btn-sm" id="assetOpenModels" data-asset-act="open-models"><span data-i18n-key="打开模型管家">打开模型管家</span></button></div>
+              <div class="asset-list" id="assetDitList"></div>
+            </section>
+            <section class="asset-model-card">
+              <div class="asset-model-hd"><h3 data-i18n-key="LoRA 与适配器">LoRA 与适配器</h3></div>
+              <div class="asset-list" id="assetLoraList"></div>
+            </section>
+            <section class="asset-model-card">
+              <div class="asset-model-hd"><h3 data-i18n-key="RefMod 模块">RefMod 模块</h3><button type="button" class="btn btn-sm" id="assetOpenRefmod" data-asset-act="open-refmod"><span data-i18n-key="编译 RefMod">编译 RefMod</span></button></div>
+              <div class="asset-list" id="assetRefmodList"></div>
+            </section>
+            <section class="asset-model-card">
+              <div class="asset-model-hd"><h3 data-i18n-key="画质配方">画质配方</h3></div>
+              <div class="asset-list" id="assetRecipesList"></div>
+            </section>
+          </div>
+        </section>
+      </section>
+
+      <div data-fragment="banner:logDock"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ================= SHARED FRAGMENTS (stage template + modals + overlays) ================= -->
+<div data-fragment="stage-template"></div>
+<div data-fragment="modals"></div>
+<div data-fragment="overlays"></div>

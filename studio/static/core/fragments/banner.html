@@ -1,0 +1,33 @@
+<!-- ================= LIVE TASK PROGRESS & TERMINAL BANNER ================= -->
+<div class="task-banner hidden" id="taskBanner">
+  <div class="task-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+      <div class="spinner" id="taskSpin"></div>
+      <strong id="taskTitle" style="font-size:13px;white-space:nowrap;">任务运行中</strong>
+      <span class="sub mono" id="taskProg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm" id="btnCopyLog" onclick="copyTaskLogs()">复制日志</button>
+      <button type="button" class="btn btn-sm btn-blue hidden" id="btnScrollLogBottom" onclick="jumpLogToBottom()">回到底部 ↓</button>
+      <button type="button" class="btn btn-sm" id="btnToggleLog" onclick="toggleLogBox()">展开日志</button>
+      <button type="button" class="btn btn-sm btn-red" id="btnCancelTask" onclick="cancelTask()">停止任务</button>
+      <button type="button" class="btn btn-sm hidden" id="btnDismissTask" onclick="dismissTaskBanner()">关闭提示条</button>
+    </div>
+  </div>
+</div>
+<!-- @fragment:logDock -->
+<!-- ===== PERSISTENT LOG DOCK (v0.5.0 / REQ-F) =====
+     Persistent bottom bar, independent of taskBanner: history logs are viewable
+     even with no running task. Collapsed by default; auto-expands on task run. -->
+<div class="log-dock" id="logDock">
+  <div class="log-dock-bar">
+    <strong class="log-dock-title">任务日志</strong>
+    <span class="sub" id="logDockHint">点击展开查看历史日志</span>
+    <button type="button" class="btn btn-sm" id="btnDockToggleLog" onclick="toggleLogBox()">展开日志</button>
+  </div>
+  <div id="logPanel" class="hidden">
+    <pre class="hud-pre mono hidden" id="hudPre" data-i18n-skip></pre>
+    <div class="hud-status mono hidden" id="hudStatusBar" data-i18n-skip></div>
+    <div class="term-box mono" id="termBox"></div>
+  </div>
+</div>

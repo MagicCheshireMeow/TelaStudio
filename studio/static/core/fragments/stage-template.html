@@ -1,0 +1,226 @@
+<!-- ================= SHARED RIGHT STAGE TEMPLATE ================= -->
+<template id="tplStage">
+  <div class="stage-card">
+    <!-- STAGE A: SWAP COMPARE -->
+    <div id="st-swap">
+      <div class="stage-bar" style="margin-bottom:11px;">
+        <div>
+          <strong style="font-size:14.5px;">换人对比舞台</strong>
+          <span class="sub mono" id="stSwapMeta" style="margin-left:8px;"></span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <div class="seg" style="padding:2px;">
+            <button class="seg-item active" id="swm-side" style="padding:3px 9px;font-size:12px;" onclick="setSwapStage('side')">并排锁帧</button>
+            <button class="seg-item" id="swm-curt" style="padding:3px 9px;font-size:12px;" onclick="setSwapStage('curtain')">拖拽卷帘</button>
+            <button class="seg-item" id="swm-xray" style="padding:3px 9px;font-size:12px;" onclick="setSwapStage('xray')">透视对比</button>
+          </div>
+          <button class="btn btn-sm hidden" id="stSwapLastFrame" onclick="extractLastFrameToVideo()">尾帧 → 续拍首帧</button>
+          <button class="btn btn-sm hidden" id="stSwapToUp" onclick="handoffActiveToUpscale()">2× 超分</button>
+          <button class="btn btn-sm hidden" id="stSwapReuse" onclick="reuseActiveStageMeta()">复用参数</button>
+          <a class="btn btn-sm btn-blue hidden" id="stSwapDl" download>下载</a>
+        </div>
+      </div>
+      <div id="stSwapEmpty" class="empty-stage">
+        <div style="font-weight:700;color:var(--ink-2);">上传角色图与原视频，开始无变形锁帧换人</div>
+        <div class="sub">成片支持原片/换人双屏同步播放与拖拽卷帘对比</div>
+      </div>
+      <div id="stSwapMedia" class="hidden">
+        <div class="compare-split" id="sw-side-box">
+          <div class="compare-pane">
+            <span class="cap-pill">原动作片段</span>
+            <video id="vidSwapOrig" controls loop playsinline></video>
+          </div>
+          <div class="compare-pane">
+            <span class="cap-pill cap-pill--out">替换成片 · 锁帧</span>
+            <video id="vidSwapOut" controls loop playsinline></video>
+          </div>
+        </div>
+        <div class="curtain-box hidden" id="sw-curt-box" onmousemove="dragCurt(event)" ontouchmove="dragCurt(event)">
+          <div class="curtain-layer"><span class="cap-pill">原动作视频</span><video id="vidCurtOrig" muted loop playsinline></video></div>
+          <div class="curtain-layer curtain-top" id="curtTop"><span class="cap-pill cap-pill--out" style="left:auto;right:10px;">换人成片</span><video id="vidCurtOut" controls disablePictureInPicture loop playsinline></video></div>
+          <div class="curtain-line" id="curtLine"><div class="curtain-knob">↔</div></div>
+          <div class="swap-native-overlay-btns" onmousemove="event.stopPropagation()">
+            <button type="button" class="swap-ctrl-ico" onclick="toggleSwapPip()" title="画中画小窗">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="swap-ctrl-ico" onclick="toggleSwapFullscreen()" title="全屏 / 退出全屏">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="hidden" id="sw-xray-box">
+          <div class="xray-box">
+            <span class="cap-pill">原动作视频 <span class="mono" data-i18n-skip id="xrayOrigCap">100%</span></span>
+            <span class="cap-pill cap-pill--out" style="left:auto;right:10px;">换人成片 <span class="mono" data-i18n-skip id="xrayOutCap">50%</span></span>
+            <div class="xray-layer"><video id="vidXrayOrig" muted loop playsinline style="opacity:1;"></video></div>
+            <div class="xray-layer"><video id="vidXrayOut" controls disablePictureInPicture loop playsinline style="opacity:0.5;pointer-events:auto;"></video></div>
+            <div class="swap-native-overlay-btns">
+              <button type="button" class="swap-ctrl-ico" onclick="toggleSwapPip()" title="画中画小窗">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="swap-ctrl-ico" onclick="toggleSwapFullscreen()" title="全屏 / 退出全屏">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="xray-ctrls">
+            <div class="xray-slider-row">
+              <span style="font-weight:600;white-space:nowrap;">原视频透明度</span>
+              <input type="range" id="xrayOrigRange" min="0" max="100" value="100" oninput="updateXrayOpacity(this)" onchange="updateXrayOpacity(this)" />
+              <span class="mono" data-i18n-skip id="xrayOrigVal" style="width:36px;text-align:right;">100%</span>
+              <button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:11px;" onclick="resetXrayOpacity('orig', this)">重置</button>
+            </div>
+            <div class="xray-slider-row">
+              <span style="font-weight:600;color:var(--blue);white-space:nowrap;">生成视频透明度</span>
+              <input type="range" id="xrayOutRange" min="0" max="100" value="50" oninput="updateXrayOpacity(this)" onchange="updateXrayOpacity(this)" />
+              <span class="mono" data-i18n-skip id="xrayOutVal" style="width:36px;text-align:right;color:var(--blue);">50%</span>
+              <button type="button" class="btn btn-sm" style="padding:2px 7px;font-size:11px;" onclick="resetXrayOpacity('out', this)">重置</button>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:center;gap:8px;margin-top:8px;">
+          <button class="btn btn-sm" onclick="syncPlaySwap(true)">同步播放</button>
+          <button class="btn btn-sm" onclick="syncPlaySwap(false)">同步暂停</button>
+          <button class="btn btn-sm" onclick="syncResetSwap()">归零对齐</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE B: VIDEO CINEMA -->
+    <div id="st-video" class="hidden">
+      <div class="stage-bar" style="margin-bottom:11px;">
+        <div>
+          <strong style="font-size:14.5px;">视频成片舞台</strong>
+          <span class="sub mono" id="stVidMeta" style="margin-left:8px;"></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm hidden" id="stVidLastFrame" onclick="extractLastFrameToVideo()">尾帧 → 续拍首帧</button>
+          <button class="btn btn-sm hidden" id="stVidToUp" onclick="handoffActiveToUpscale()">2× 超分</button>
+          <button class="btn btn-sm hidden" id="stVidReuse" onclick="reuseActiveStageMeta()">复用参数</button>
+          <a class="btn btn-sm btn-blue hidden" id="stVidDl" download>下载视频</a>
+        </div>
+      </div>
+      <div id="stVidEmpty" class="empty-stage">
+        <div style="font-weight:700;color:var(--ink-2);">支持文生 / 单图 / 多参 / 首尾帧与任意长视频</div>
+        <div class="sub">自带 32kHz 立体声音轨 · 专业模式支持 CZX 15步渐进曲线与 ComfyUI 配方导入</div>
+      </div>
+      <div id="stVidMedia" class="stage-media-wrap hidden">
+        <video id="vidMainOut" controls playsinline></video>
+      </div>
+    </div>
+
+    <!-- STAGE C: PHOTO LIGHTBOX + CROSS-WORKFLOW HANDOFF -->
+    <div id="st-image" class="hidden">
+      <div class="stage-bar" style="margin-bottom:11px;">
+        <div>
+          <strong style="font-size:14.5px;">超清摄影灯箱</strong>
+          <span class="sub mono" id="stImgMeta" style="margin-left:8px;"></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm hidden" id="stImgToSwap" onclick="handoffImage('swap')">→ 送去换人</button>
+          <button class="btn btn-sm hidden" id="stImgToVid" onclick="handoffImage('video')">→ 送去生视频</button>
+          <button class="btn btn-sm hidden" id="stImgToUp" onclick="handoffActiveToUpscale()">2× 超分</button>
+          <button class="btn btn-sm hidden" id="stImgReuse" onclick="reuseActiveStageMeta()">复用参数</button>
+          <a class="btn btn-sm btn-blue hidden" id="stImgDl" download>保存原图</a>
+        </div>
+      </div>
+      <div id="stImgEmpty" class="empty-stage">
+        <div style="font-weight:700;color:var(--ink-2);">原生 H3-Image 6 步极速直出 4MP–16MP 商业级超清大图</div>
+        <div class="sub">成图可一键送去「视频换人」当角色图，或送去「视频生成」当首帧图</div>
+      </div>
+      <div id="stImgMedia" class="stage-media-wrap hidden" style="background:var(--soft);padding:12px;">
+        <img id="imgMainOut" style="cursor:zoom-in;border-radius:8px;" onclick="previewBySrc(this.src, activeStageItem?.name || '')" />
+      </div>
+    </div>
+
+    <!-- STAGE D: NATIVE UPSCALER OUTPUT -->
+    <div id="st-upscale" class="hidden">
+      <div class="stage-bar" style="margin-bottom:11px;">
+        <div>
+          <strong style="font-size:14.5px;">原生高清超分舞台</strong>
+          <span class="sub mono" id="stUpMeta" style="margin-left:8px;"></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm hidden" id="stUpReuse" onclick="reuseActiveStageMeta()">复用参数</button>
+          <button class="btn btn-sm hidden" id="stUpAgain" onclick="handoffActiveToUpscale()">继续再超分</button>
+          <a class="btn btn-sm btn-blue hidden" id="stUpDl" download>下载成片</a>
+        </div>
+      </div>
+      <div id="stUpEmpty" class="empty-stage">
+        <div style="font-weight:700;color:var(--ink-2);">RelayVSR &amp; SeedVR2 原生 C++/CUDA 2D/3D 视频与图像高清超分</div>
+        <div class="sub">支持独立超分任何本地视频/照片，或从画廊一键发送成片继续 2×/4× 放大</div>
+      </div>
+      <div id="stUpMedia" class="stage-media-wrap hidden" style="background:var(--soft);padding:12px;">
+        <div class="upscale-compare-bar" id="stUpCompareBar">
+          <div class="seg" id="stUpModeSeg" style="display:inline-flex;">
+            <button type="button" class="seg-item active" data-v="single" onclick="setUpscaleCompareMode('single')">仅成片</button>
+            <button type="button" class="seg-item" data-v="split" onclick="setUpscaleCompareMode('split')">并排对比</button>
+            <button type="button" class="seg-item" data-v="curtain" onclick="setUpscaleCompareMode('curtain')">拖拽卷帘</button>
+            <button type="button" class="seg-item" data-v="xray" onclick="setUpscaleCompareMode('xray')">透视对比</button>
+          </div>
+          <button type="button" class="btn btn-sm hidden" id="stUpFullscreenBtn" onclick="toggleUpscaleFullscreen()">全屏对比</button>
+        </div>
+        <div id="stUpSingle">
+          <img id="imgUpOut" class="hidden" style="cursor:zoom-in;border-radius:8px;" onclick="previewUpscaleResult()" />
+          <video id="vidUpOut" class="hidden" controls playsinline></video>
+        </div>
+        <div id="stUpSplit" class="compare-split hidden upscale-split-media">
+          <div class="compare-pane">
+            <span class="cap-pill">原素材</span>
+            <img id="imgUpSrcSplit" class="hidden" style="cursor:zoom-in;" onclick="previewUpscaleSource()" />
+            <video id="vidUpSrcSplit" class="hidden" muted loop playsinline controls></video>
+          </div>
+          <div class="compare-pane">
+            <span class="cap-pill cap-pill--out" style="left:auto;right:10px;">超分成片</span>
+            <img id="imgUpOutSplit" class="hidden" style="cursor:zoom-in;" onclick="previewUpscaleResult()" />
+            <video id="vidUpOutSplit" class="hidden" playsinline controls></video>
+          </div>
+        </div>
+        <div id="stUpCurtain" class="curtain-box hidden upscale-curtain-media" onmousemove="dragUpCurt(event)" ontouchmove="dragUpCurt(event)">
+          <div class="curtain-layer">
+            <span class="cap-pill">原素材</span>
+            <img id="imgUpSrcCurt" class="hidden" />
+            <video id="vidUpSrcCurt" class="hidden" muted loop playsinline></video>
+          </div>
+          <div class="curtain-layer curtain-top" id="upCurtTop">
+            <span class="cap-pill cap-pill--out" style="left:auto;right:10px;">超分成片</span>
+            <img id="imgUpOutCurt" class="hidden" />
+            <video id="vidUpOutCurt" class="hidden" loop playsinline></video>
+          </div>
+          <div class="curtain-line" id="upCurtLine"><div class="curtain-knob">↔</div></div>
+        </div>
+        <div id="stUpXray" class="hidden">
+          <div class="xray-box upscale-xray-media">
+            <div class="xray-layer" id="upXraySrcLayer"><img id="imgUpSrcXray" class="hidden" /><video id="vidUpSrcXray" class="hidden" muted loop playsinline></video></div>
+            <div class="xray-layer" id="upXrayOutLayer" style="opacity:0.5;"><img id="imgUpOutXray" class="hidden" /><video id="vidUpOutXray" class="hidden" loop playsinline style="pointer-events:auto;"></video></div>
+          </div>
+          <div class="xray-ctrls">
+            <div class="xray-slider-row"><span>原素材透明度</span><input type="range" min="0" max="100" value="100" oninput="updateUpXrayOpacity(this)" /><span class="mono" id="upXraySrcVal">100%</span></div>
+            <div class="xray-slider-row"><span>超分成片透明度</span><input type="range" min="0" max="100" value="50" oninput="updateUpXrayOpacity(this)" /><span class="mono" id="upXrayOutVal">50%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Gallery -->
+    <div>
+      <div class="lbl" style="margin-bottom:7px;">
+        <span id="galTitle">最近作品（点击回看 / 复用参数）</span>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <button type="button" class="btn btn-sm" id="galStarFilterBtn" style="padding:2px 8px;" onclick="toggleGalStarFilter()" title="仅显示已收藏作品">★ 仅看收藏</button>
+          <button type="button" class="btn btn-sm" style="padding:2px 8px;" onclick="openLastTaskLog()">运行日志</button>
+          <button type="button" class="btn btn-sm" style="padding:2px 8px;" onclick="openOutputFolder()">打开输出目录</button>
+        </div>
+      </div>
+      <div class="gal-row" id="galRow">
+        <div class="sub" style="grid-column:1/-1;text-align:center;padding:14px;">暂无历史作品</div>
+      </div>
+      <!-- BASE-03：画廊分页（8/页；completion_seq 自动刷新保留当前页）。 -->
+      <div id="galPager" class="gal-pager" style="display:none;align-items:center;justify-content:center;gap:10px;margin-top:8px;">
+        <button type="button" class="btn btn-sm" id="galPrev" onclick="setGalPage(galPage-1)">上一页</button>
+        <span id="galPageInfo" class="sub"></span>
+        <button type="button" class="btn btn-sm" id="galNext" onclick="setGalPage(galPage+1)">下一页</button>
+      </div>
+    </div>
+  </div>
+</template>

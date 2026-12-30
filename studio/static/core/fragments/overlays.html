@@ -1,0 +1,29 @@
+<!-- Hidden File Input -->
+<input type="file" id="globalFileInput" class="hidden" onchange="onFileInputChange(event)" />
+<div class="toast" id="toast"></div>
+
+<!-- @ Reference Autocomplete Popover -->
+<div class="ref-pop" id="refPop"></div>
+
+<!-- Reference Image Lightbox -->
+<div class="lightbox" id="imgLightbox" onclick="closePreview()">
+  <div class="lb-inner" onclick="event.stopPropagation()">
+    <div class="lb-stage" id="lbStage">
+      <div class="lb-zoom-wrap" id="lbZoomWrap">
+        <img id="imgLightboxImg" alt="" />
+        <div class="lb-curtain-top hidden" id="lbCurtainTop"><img id="imgLightboxSrc" alt="" /></div>
+        <div class="lb-curtain-line hidden" id="lbCurtainLine"></div>
+      </div>
+    </div>
+    <div class="lb-bar">
+      <span class="mono" id="imgLightboxName" data-i18n-skip style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+      <div class="lb-toolbar">
+        <button type="button" class="btn btn-sm" onclick="lbZoom(-0.25)" title="缩小">−</button>
+        <button type="button" class="btn btn-sm" onclick="lbZoom(0.25)" title="放大">+</button>
+        <button type="button" class="btn btn-sm" onclick="lbResetZoom()" title="重置缩放与平移">1:1</button>
+        <button type="button" class="btn btn-sm hidden" id="lbCompareHint" title="左右拖动分隔线对比原素材与成片">拖动对比</button>
+        <button type="button" class="btn btn-sm" onclick="closePreview()" data-i18n-key="action.close">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>

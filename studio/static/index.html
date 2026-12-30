@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<!-- BASE-04：favicon（Tauri frontendDist 内嵌，单文件无外部依赖）。 -->
+<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<link rel="alternate icon" type="image/x-icon" href="./favicon.svg" />
+<title>Tela Studio</title>
+<script data-theme-init>
+(() => {
+  try {
+    const pref = localStorage.getItem('tela.ui.theme') || 'light';
+    const dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  } catch {}
+})();
+</script>
+<script data-skin-init>
+(() => {
+  try {
+    const stored = localStorage.getItem('tela.ui.skin');
+    document.documentElement.dataset.skin = stored === 'instrument-desk' ? 'instrument-desk' : 'precision';
+  } catch {
+    document.documentElement.dataset.skin = 'precision';
+  }
+})();
+</script>
+<link rel="stylesheet" href="./i18n.css" />
+<link rel="stylesheet" href="./core/shared.css" />
+<script src="./i18n.js"></script>
+<script src="./core/shell-runtime.js"></script>
+<script src="./core/app-core.js"></script>
+</head>
+<body>
+<div id="shellRoot"></div>
+<div id="shellStatus" role="status" aria-live="polite">Loading…</div>
+<div id="overlayRoot"></div>
+</body>
+</html>
