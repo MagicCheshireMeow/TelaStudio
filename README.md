@@ -25,7 +25,6 @@
 - **AI 辅助（可选）**：兼容 OpenAI 接口的提示词扩写、看片写词、视觉识别；未配置 API 时可纯离线使用。
 - **MCP 服务**：内置本地 MCP HTTP 服务，便于外部工具调用 Tela Studio 能力。
 - **多语言**：简体中文内置；英文与繁体中文以外部 brotli 语言包提供，可在运行时切换。
-- **应用自动更新**：基于 GitHub Releases 检查版本、下载并校验 SHA-256、同步外部语言包、替换主程序并重启。
 
 ## 下载与运行
 
@@ -49,26 +48,6 @@
 
 - Windows 10 / 11 x64，系统需具备 WebView2 Runtime（主流 Windows 版本通常已内置）。
 - 使用 `tela` 推理需要匹配的 NVIDIA CUDA 显卡或受支持的 Intel XPU 环境；具体以引擎发布说明为准。
-- 自动更新需要能够访问 GitHub API 与 GitHub Releases 下载地址。
-
-## 自动更新机制
-
-应用启动后会静默检查最新 GitHub Release；也可以在「关于」弹窗中手动检查、查看发布说明、下载并安装更新。
-
-发布约定：
-
-- Release tag：`v<语义版本>-build-<YYMMDDHHMM>`，例如 `v0.6.2-build-2612301556`。
-- Release 必须同时包含以下 4 个资产，且文件名保持固定：`TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。
-- `SHA256SUMS.txt` 每行格式为 `<sha256>  <文件名>`（也兼容 `*文件名` 与 `SHA256 (<文件名>) = <sha256>`），至少包含主程序与两个语言包的校验值。
-
-更新流程：
-
-1. 读取 `https://api.github.com/repos/MagicCheshireMeow/TelaStudio/releases/latest`。
-2. 比较当前构建版本与 Release 版本（先比较语义版本，再比较 `build` 时间戳）。
-3. 下载主程序与语言包到程序同级 `.tela-update/` 暂存目录，边下载边校验 SHA-256，校验通过后才进入可安装状态。
-4. 点击「重启并更新」后，由独立的 PowerShell 助手等待当前进程退出，替换主程序与同级 `locales/` 中的语言包，并重新启动新版本。
-
-更新安装仅支持 Windows，且要求 `TelaStudio.exe` 所在目录可写。开发或测试时可通过环境变量 `TELA_APP_UPDATE_API` 覆盖查询用的 Release API 地址。
 
 ## 从源码构建
 
@@ -116,14 +95,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
    $lines | Set-Content -Encoding ascii "$dir\SHA256SUMS.txt"
    ```
 
-4. 在 GitHub 创建 Release，tag 为 `v<版本>-build-<时间戳>`，上传固定命名的 `TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。发布后旧版本应用即可通过自动更新升级。
+4. 在 GitHub 创建 Release，tag 为 `v<版本>-build-<时间戳>`，上传固定命名的 `TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。
 
 ## 目录结构
 
 ```text
 .
 ├─ src-tauri/                 # Rust / Tauri 后端与桌面外壳
-│  ├─ src/                    # Rust 源码（路由、任务、引擎、模型、自更新等）
+│  ├─ src/                    # Rust 源码（路由、任务、引擎、模型等）
 │  ├─ capabilities/           # Tauri 权限能力配置
 │  ├─ icons/                  # 应用图标
 │  ├─ build.rs                # 构建期压缩内嵌 zh-CN 字典
@@ -150,7 +129,13 @@ Tela Studio is a portable Windows desktop workbench for [sfumato-ai/tela](https:
 
 Download the latest release from [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases). The main executable asset is always named `TelaStudio.exe`. Simplified Chinese is embedded; place `en.json.br` and `zh-TW.json.br` in a sibling `locales/` directory for English and Traditional Chinese.
 
-The built-in updater checks the latest GitHub Release on startup (or manually from the About dialog), verifies SHA-256 checksums, stages the new executable and locale files under `.tela-update/`, then replaces the current executable and restarts. Release assets must include `TelaStudio.exe`, `en.json.br`, `zh-TW.json.br`, and `SHA256SUMS.txt`.
+## 打赏支持
+
+如果这个项目对你有帮助，欢迎使用支付宝或微信扫码打赏，支持项目持续迭代改进~
+
+<p align="center">
+  <img src="studio/static/assets/pay-qr.svg" alt="打赏二维码" width="220" height="220">
+</p>
 
 ## 许可证与致谢
 
