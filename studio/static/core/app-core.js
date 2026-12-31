@@ -11406,7 +11406,7 @@ function renderUpdateModal() {
   try { renderAppUpdateCard(); } catch (err) { console.error('renderAppUpdateCard failed:', err); }
 }
 
-/* ================= APP SELF-UPDATE (GITHUB RELEASES) ================= */
+/* ================= APP SELF-UPDATE (GITHUB RELEASES + CNB FALLBACK) ================= */
 let appUpdateStatus = null;
 let appUpdatePollTimer = null;
 let _appUpdateCheckPromise = null;
@@ -11557,6 +11557,20 @@ function renderAppUpdateCard() {
   const curVer = st.current_version || appStatus?.build_version || appStatus?.version || 'v…';
   setText('updAppLocal', st.checked || st.current_version ? verLabel(curVer, '…') : '--');
   setText('updAppLatest', st.latest_version ? verLabel(st.latest_version, '--') : '--');
+  const sourceEl = document.getElementById('updAppSource');
+  if (sourceEl) {
+    const source = st.source || d.source || '';
+    if (source === 'cnb') {
+      sourceEl.textContent = appUpdateTr('更新源：CNB（GitHub 备用源）');
+      sourceEl.style.display = '';
+    } else if (source === 'github') {
+      sourceEl.textContent = appUpdateTr('更新源：GitHub');
+      sourceEl.style.display = '';
+    } else {
+      sourceEl.textContent = '';
+      sourceEl.style.display = 'none';
+    }
+  }
   const link = document.getElementById('updAppLink');
   if (link) link.href = st.releases_url || 'https://github.com/MagicCheshireMeow/TelaStudio/releases';
 
@@ -11601,7 +11615,7 @@ function renderAppUpdateCard() {
   if (d.active) summary = '正在下载更新…';
   else if (d.ready) summary = '更新已下载并校验完成，点击重启并更新。';
   else if (d.error) summary = '应用更新下载失败，请重试。';
-  else if (checking) summary = '正在检查 GitHub 最新版本…';
+  else if (checking) summary = '正在检查最新版本…';
   else if (st.update_available) summary = '发现新版本，下载完成后会自动校验并替换当前程序。';
   else if (st.checked && st.remote_checked) summary = '当前已是最新版本。';
   else if (st.error) summary = '检查更新失败，请检查网络或稍后重试。';

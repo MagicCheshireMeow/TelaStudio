@@ -16,7 +16,62 @@ fn main() {
         // 压缩失败不阻断构建：i18n.rs 有 builtin_messages 兜底，且旧路径仍可回退。
         println!("cargo:warning=i18n brotli 预压缩失败，将依赖运行时兜底: {}", err);
     }
+    inject_windows_file_version();
     tauri_build::build()
+}
+
+/// 把 `v<semver> build <stamp>` 转成合法 semver build metadata 注入 Tauri 配置，
+/// 让 exe 的 Windows 文件属性（FileVersion / ProductVersion）包含版本号与 build 戳。
+fn inject_windows_file_version() {
+    let manifest = match env::var("CARGO_MANIFEST_DIR") {
+        Ok(v) => PathBuf::from(v),
+        Err(_) => return,
+    };
+    let version_rs = manifest.join("src").join("build_version.rs");
+    println!("cargo:rerun-if-changed={}", version_rs.display());
+    let Ok(text) = fs::read_to_string(&version_rs) else {
+        return;
+    };
+    let Some(raw) = extract_str_const(&text, "BUILD_VERSION") else {
+        return;
+    };
+    let normalized = raw.trim().trim_start_matches(['v', 'V']);
+    let Some((semver, stamp)) = normalized.split_once(" build ") else {
+        println!("cargo:warning=无法从 BUILD_VERSION 解析 build 戳: {}", raw);
+        return;
+    };
+    let stamp = stamp.trim();
+    let semver_ok = semver.split('.').count() == 3
+        && semver
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    let stamp_ok = stamp.len() == 10 && stamp.chars().all(|c| c.is_ascii_digit());
+    if !semver_ok || !stamp_ok {
+        println!("cargo:warning=BUILD_VERSION 格式异常，跳过文件属性版本注入: {}", raw);
+        return;
+    }
+    let pe_version = format!("{}+build.{}", semver, stamp);
+    let mut merged: serde_json::Value = env::var("TAURI_CONFIG")
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(obj) = merged.as_object_mut() {
+        obj.insert(
+            "version".to_string(),
+            serde_json::Value::String(pe_version.clone()),
+        );
+        env::set_var("TAURI_CONFIG", merged.to_string());
+        println!("cargo:warning=Windows 文件属性版本: {}", pe_version);
+    }
+}
+
+fn extract_str_const(source: &str, name: &str) -> Option<String> {
+    let needle = format!("pub const {}: &str =", name);
+    let line = source.lines().find(|line| line.contains(&needle))?;
+    let rest = line.split('=').nth(1)?.trim();
+    let value = rest.strip_prefix('"')?;
+    let end = value.find('"')?;
+    Some(value[..end].to_string())
 }
 
 /// 仅将简体中文（内嵌兜底语言）压缩到 OUT_DIR/i18n_br/zh-CN.json.br。

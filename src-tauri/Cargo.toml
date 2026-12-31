@@ -12,6 +12,7 @@ name = "tela_studio_lib"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 brotli = "9"
+serde_json = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["custom-protocol", "tray-icon"] }

@@ -1,13 +1,14 @@
-//! 应用自更新（基于 GitHub Releases）。
+//! 应用自更新（GitHub Releases 为主，CNB Releases 为备用）。
 //!
 //! 发布约定：
-//! - 仓库：`MagicCheshireMeow/TelaStudio`（公开）；
+//! - 仓库：`MagicCheshireMeow/TelaStudio`（GitHub 与 CNB 同名公开仓库）；
 //! - Release tag：`v<semver>-build-<YYMMDDHHMM>`，如 `v0.6.2-build-2612301200`；
 //! - 固定资产名：`TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。
 //!
-//! 更新流程：检查 latest release -> 比较版本/build 戳 -> 下载到 exe 同级
-//! `.tela-update/` 并逐个校验 SHA-256 -> 应用更新时启动 PowerShell 助手，
-//! 等待当前进程退出后替换 exe、同步外挂语言文件并重新启动新版本。
+//! 更新流程：优先检查 GitHub latest release -> 不可用或下载失败时回退 CNB
+//! latest release -> 比较版本/build 戳 -> 下载到 exe 同级 `.tela-update/`
+//! 并逐个校验 SHA-256 -> 应用更新时启动 PowerShell 助手，等待当前进程退出后
+//! 替换 exe、同步外挂语言文件并重新启动新版本。
 
 use crate::app_state::AppState;
 use crate::errors::{AppError, AppResult};
@@ -23,6 +24,10 @@ pub const APP_REPO: &str = "MagicCheshireMeow/TelaStudio";
 pub const APP_RELEASES_URL: &str = "https://github.com/MagicCheshireMeow/TelaStudio/releases";
 pub const APP_RELEASE_API: &str =
     "https://api.github.com/repos/MagicCheshireMeow/TelaStudio/releases/latest";
+pub const APP_CNB_REPO_URL: &str = "https://cnb.cool/MagicCheshireMeow/TelaStudio";
+pub const APP_CNB_RELEASES_URL: &str = "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases";
+pub const APP_CNB_LATEST_URL: &str =
+    "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases/latest";
 pub const APP_EXE_ASSET: &str = "TelaStudio.exe";
 pub const APP_CHECKSUMS_ASSET: &str = "SHA256SUMS.txt";
 pub const APP_LOCALE_ASSETS: &[&str] = &["en.json.br", "zh-TW.json.br"];
@@ -32,6 +37,8 @@ const RELEASE_CACHE_TTL: Duration = Duration::from_secs(600);
 const API_TIMEOUT: Duration = Duration::from_secs(12);
 const CHECKSUM_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const CNB_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_EXE_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_LOCALE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_CHECKSUM_BYTES: usize = 64 * 1024;
@@ -47,6 +54,7 @@ pub struct AppUpdateDownloadState {
     pub percent: u32,
     pub phase: String,
     pub error: String,
+    pub source: String,
     pub target_version: String,
     pub target_tag: String,
     pub sha256: String,
@@ -156,7 +164,7 @@ fn valid_tag(tag: &str) -> bool {
         && parse_semver(tag).is_some()
 }
 
-/// 只接受指向本仓库 GitHub Releases 的 HTTPS 下载地址。
+/// 只接受指向本仓库 GitHub Releases 或 CNB Releases 的 HTTPS 下载地址。
 pub fn is_allowed_download_url(raw: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(raw) else {
         return false;
@@ -165,18 +173,25 @@ pub fn is_allowed_download_url(raw: &str) -> bool {
         return false;
     };
     let host = host.to_ascii_lowercase();
-    let prefix = format!("/{}/releases/download/", APP_REPO);
+    let github_prefix = format!("/{}/releases/download/", APP_REPO);
+    let cnb_prefix = format!("/{}/-/releases/download/", APP_REPO);
     if url.scheme() == "https"
         && (host == "github.com" || host == "www.github.com")
-        && url.path().starts_with(&prefix)
+        && url.path().starts_with(&github_prefix)
     {
         return true;
     }
-    // 单元测试用本地 HTTP 服务器覆盖真实下载/校验链路；发布构建不启用该分支。
+    if url.scheme() == "https"
+        && (host == "cnb.cool" || host == "www.cnb.cool")
+        && url.path().starts_with(&cnb_prefix)
+    {
+        return true;
+    }
+    // 单元测试用本地 HTTP 服务器覆盖真实下载/校验/回退链路；发布构建不启用该分支。
     #[cfg(test)]
     if url.scheme() == "http"
         && (host == "127.0.0.1" || host == "localhost")
-        && url.path().starts_with(&prefix)
+        && (url.path().starts_with(&github_prefix) || url.path().starts_with(&cnb_prefix))
     {
         return true;
     }
@@ -195,7 +210,12 @@ fn asset_sha_from_digest(asset: &Value) -> String {
         .unwrap_or_default()
 }
 
-fn parse_asset_entry(asset: &Value, required: bool, max_bytes: u64) -> Result<Option<Value>, String> {
+fn parse_asset_entry(
+    asset: &Value,
+    required: bool,
+    max_bytes: u64,
+    allow_unknown_size: bool,
+) -> Result<Option<Value>, String> {
     let Some(name) = asset.get("name").and_then(|v| v.as_str()).map(|s| s.trim()) else {
         if required {
             return Err("Release 资产缺少 name".to_string());
@@ -220,7 +240,7 @@ fn parse_asset_entry(asset: &Value, required: bool, max_bytes: u64) -> Result<Op
         return Err(format!("Release 资产 {} 的下载地址不在受信任仓库范围", name));
     }
     let size = asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
-    if required && (size == 0 || size > max_bytes) {
+    if required && ((size == 0 && !allow_unknown_size) || size > max_bytes) {
         return Err(format!("Release 资产 {} 大小异常: {}", name, size));
     }
     Ok(Some(json!({
@@ -231,8 +251,12 @@ fn parse_asset_entry(asset: &Value, required: bool, max_bytes: u64) -> Result<Op
     })))
 }
 
-/// 解析 GitHub `releases/latest` JSON，返回自更新信息对象。
-pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<Value, String> {
+fn parse_release_payload_for_source(
+    payload: &Value,
+    current_version: &str,
+    source: &str,
+    allow_unknown_size: bool,
+) -> Result<Value, String> {
     let tag = payload
         .get("tag_name")
         .and_then(|v| v.as_str())
@@ -255,14 +279,19 @@ pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<V
     let exe_src = by_name
         .get(APP_EXE_ASSET)
         .ok_or_else(|| format!("Release 缺少固定资产 {}", APP_EXE_ASSET))?;
-    let exe = parse_asset_entry(exe_src, true, MAX_EXE_BYTES)?
+    let exe = parse_asset_entry(exe_src, true, MAX_EXE_BYTES, allow_unknown_size)?
         .ok_or_else(|| format!("Release 缺少固定资产 {}", APP_EXE_ASSET))?;
 
     let checksums_src = by_name
         .get(APP_CHECKSUMS_ASSET)
         .ok_or_else(|| format!("Release 缺少校验文件 {}", APP_CHECKSUMS_ASSET))?;
-    let checksums = parse_asset_entry(checksums_src, true, MAX_CHECKSUM_BYTES as u64)?
-        .ok_or_else(|| format!("Release 缺少校验文件 {}", APP_CHECKSUMS_ASSET))?;
+    let checksums = parse_asset_entry(
+        checksums_src,
+        true,
+        MAX_CHECKSUM_BYTES as u64,
+        allow_unknown_size,
+    )?
+    .ok_or_else(|| format!("Release 缺少校验文件 {}", APP_CHECKSUMS_ASSET))?;
     if checksums["size"].as_u64().unwrap_or(0) > MAX_CHECKSUM_BYTES as u64 {
         return Err(format!("{} 大小超过限制", APP_CHECKSUMS_ASSET));
     }
@@ -272,7 +301,7 @@ pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<V
         let src = by_name
             .get(*name)
             .ok_or_else(|| format!("Release 缺少语言资源 {}", name))?;
-        let item = parse_asset_entry(src, true, MAX_LOCALE_BYTES)?
+        let item = parse_asset_entry(src, true, MAX_LOCALE_BYTES, allow_unknown_size)?
             .ok_or_else(|| format!("Release 缺少语言资源 {}", name))?;
         locales.push(item);
     }
@@ -304,13 +333,19 @@ pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<V
             .iter()
             .map(|v| v["size"].as_u64().unwrap_or(0))
             .sum::<u64>();
+    let release_url = if source == "cnb" {
+        format!("{}/-/releases/tag/{}", APP_CNB_REPO_URL, tag)
+    } else {
+        format!("https://github.com/{}/releases/tag/{}", APP_REPO, tag)
+    };
 
     Ok(json!({
+        "source": source,
         "latest_version": latest_version,
         "latest_tag": tag,
         "release_name": release_name,
         "release_notes": release_notes,
-        "release_url": format!("https://github.com/{}/releases/tag/{}", APP_REPO, tag),
+        "release_url": release_url,
         "published_at": published_at,
         "update_available": update_available,
         "asset_name": APP_EXE_ASSET,
@@ -322,6 +357,16 @@ pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<V
         "locales": locales,
         "total_size": total_size,
     }))
+}
+
+/// 解析 GitHub `releases/latest` JSON，返回自更新信息对象。
+pub fn parse_release_payload(payload: &Value, current_version: &str) -> Result<Value, String> {
+    parse_release_payload_for_source(payload, current_version, "github", false)
+}
+
+/// 解析由 CNB Release 重定向与下载地址构造的发布信息。
+pub fn parse_cnb_release_payload(payload: &Value, current_version: &str) -> Result<Value, String> {
+    parse_release_payload_for_source(payload, current_version, "cnb", true)
 }
 
 /// 解析 `SHA256SUMS.txt`：支持 `<hash>  <name>` 与 `SHA256 (<name>) = <hash>` 行。
@@ -363,6 +408,7 @@ fn download_snapshot_json(d: &AppUpdateDownloadState) -> Value {
         "percent": d.percent,
         "phase": if d.phase.is_empty() { "idle" } else { d.phase.as_str() },
         "error": d.error,
+        "source": d.source,
         "target_version": d.target_version,
         "target_tag": d.target_tag,
         "sha256": d.sha256,
@@ -408,10 +454,13 @@ pub fn snapshot(state: &AppState) -> Value {
         "repo_name": "TelaStudio",
         "repo_url": format!("https://github.com/{}", APP_REPO),
         "releases_url": APP_RELEASES_URL,
+        "cnb_repo_url": APP_CNB_REPO_URL,
+        "cnb_releases_url": APP_CNB_RELEASES_URL,
         "asset_name": APP_EXE_ASSET,
         "checked": checked,
         "remote_checked": remote_checked,
         "error": error,
+        "source": get_str("source"),
         "update_available": info
             .and_then(|v| v.get("update_available"))
             .and_then(|v| v.as_bool())
@@ -439,6 +488,7 @@ fn build_http_client(timeout: Duration) -> Result<reqwest::Client, String> {
         .user_agent(format!("TelaStudio/{}", crate::build_version::SEMVER_VERSION))
         .connect_timeout(Duration::from_secs(10))
         .timeout(timeout)
+        .read_timeout(DOWNLOAD_READ_TIMEOUT)
         // Release 资产会 302 到带签名的临时地址，禁用长连接复用避免复用失效连接导致发送失败。
         .pool_max_idle_per_host(0);
     #[cfg(test)]
@@ -448,7 +498,7 @@ fn build_http_client(timeout: Duration) -> Result<reqwest::Client, String> {
         .map_err(|e| format!("HTTP 客户端初始化失败: {}", e))
 }
 
-async fn fetch_latest_info() -> Result<Value, String> {
+async fn fetch_github_latest_info() -> Result<Value, String> {
     let api_url = std::env::var("TELA_APP_UPDATE_API")
         .ok()
         .map(|s| s.trim().to_string())
@@ -475,6 +525,128 @@ async fn fetch_latest_info() -> Result<Value, String> {
         .await
         .map_err(|e| format!("解析 GitHub Release 响应失败: {}", e))?;
     parse_release_payload(&payload, crate::build_version::BUILD_VERSION)
+}
+
+/// 从 CNB `releases/latest` 重定向后的最终地址解析 tag 与站点 origin。
+pub fn parse_cnb_latest_final_url(raw: &str) -> Result<(String, String), String> {
+    let url = reqwest::Url::parse(raw).map_err(|e| format!("CNB Release 地址无效: {}", e))?;
+    let segments: Vec<&str> = url
+        .path_segments()
+        .ok_or_else(|| "CNB Release 地址缺少路径".to_string())?
+        .collect();
+    let Some(pos) = segments
+        .windows(2)
+        .position(|pair| pair[0] == "releases" && pair[1] == "tag")
+    else {
+        return Err("CNB 最新 Release 未重定向到具体 tag".to_string());
+    };
+    let tag = segments
+        .get(pos + 2)
+        .copied()
+        .unwrap_or("")
+        .trim();
+    if !valid_tag(tag) || pos + 3 != segments.len() {
+        return Err(format!("CNB Release tag 不合法或不受支持: {}", tag));
+    }
+    let origin = url.origin().ascii_serialization();
+    Ok((tag.to_string(), origin))
+}
+
+fn cnb_asset_max_bytes(name: &str) -> u64 {
+    match name {
+        APP_EXE_ASSET => MAX_EXE_BYTES,
+        APP_CHECKSUMS_ASSET => MAX_CHECKSUM_BYTES as u64,
+        _ => MAX_LOCALE_BYTES,
+    }
+}
+
+async fn fetch_cnb_asset_size(
+    client: &reqwest::Client,
+    url: &str,
+    max_bytes: u64,
+) -> Result<u64, String> {
+    let resp = client
+        .head(url)
+        .timeout(CNB_HEAD_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| format!("探测 CNB 资产失败: {}", e))?;
+    let status = resp.status();
+    if status.as_u16() == 404 {
+        return Err("CNB Release 缺少该资产（HTTP 404）".to_string());
+    }
+    if !status.is_success() {
+        // HEAD 不可用或临时错误时允许未知大小，下载阶段仍会做 SHA-256 校验。
+        return Ok(0);
+    }
+    Ok(resp
+        .content_length()
+        .filter(|len| *len > 0 && *len <= max_bytes)
+        .unwrap_or(0))
+}
+
+/// 通过 CNB `releases/latest` 的公开重定向获取最新 tag，并构造固定资产下载地址。
+async fn fetch_cnb_latest_info() -> Result<Value, String> {
+    let latest_url = std::env::var("TELA_APP_UPDATE_CNB_API")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| APP_CNB_LATEST_URL.to_string());
+    let client = build_http_client(API_TIMEOUT)?;
+    let resp = client
+        .get(&latest_url)
+        .header("Accept", "text/html,application/xhtml+xml")
+        .timeout(API_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| format!("无法连接 CNB Releases: {}", e))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("CNB Releases 返回 HTTP {}", status.as_u16()));
+    }
+    let final_url = resp.url().to_string();
+    let (tag, origin) = parse_cnb_latest_final_url(&final_url)
+        .map_err(|e| format!("解析 CNB 最新 Release 失败: {}（{}）", e, final_url))?;
+    let mut assets = Vec::new();
+    for name in [APP_EXE_ASSET, "en.json.br", "zh-TW.json.br", APP_CHECKSUMS_ASSET] {
+        let url = format!(
+            "{}/{}/-/releases/download/{}/{}",
+            origin.trim_end_matches('/'),
+            APP_REPO,
+            tag,
+            name
+        );
+        if !is_allowed_download_url(&url) {
+            return Err(format!("CNB 资产 {} 的下载地址不在受信任仓库范围", name));
+        }
+        let size = fetch_cnb_asset_size(&client, &url, cnb_asset_max_bytes(name)).await?;
+        assets.push(json!({
+            "name": name,
+            "browser_download_url": url,
+            "size": size,
+        }));
+    }
+    let payload = json!({
+        "tag_name": tag,
+        "name": display_version_from_tag(&tag),
+        "body": "",
+        "published_at": "",
+        "assets": assets,
+    });
+    parse_cnb_release_payload(&payload, crate::build_version::BUILD_VERSION)
+}
+
+async fn fetch_latest_info() -> Result<Value, String> {
+    match fetch_github_latest_info().await {
+        Ok(info) => Ok(info),
+        Err(github_err) => match fetch_cnb_latest_info().await {
+            Ok(info) => Ok(info),
+            Err(cnb_err) => Err(format!(
+                "GitHub：{}；CNB 备用源：{}",
+                github_err, cnb_err
+            )),
+        },
+    }
 }
 
 /// 检查更新；网络/解析失败不返回 500，而是写入 `error` 并保留旧缓存。
@@ -891,6 +1063,11 @@ async fn download_update_files(
         percent: 100,
         phase: "ready".to_string(),
         error: String::new(),
+        source: info
+            .get("source")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
         target_version: info
             .get("latest_version")
             .and_then(|v| v.as_str())
@@ -906,6 +1083,13 @@ async fn download_update_files(
     })
 }
 
+async fn cleanup_staging_dir(staging: &Path) {
+    let _ = tokio::fs::remove_file(staging.join(format!("{}.new", APP_EXE_ASSET))).await;
+    let _ = tokio::fs::remove_file(staging.join(format!("{}.part", APP_EXE_ASSET))).await;
+    let _ = tokio::fs::remove_file(staging.join(format!("{}.new.part", APP_EXE_ASSET))).await;
+    let _ = tokio::fs::remove_dir_all(staging.join("locales")).await;
+}
+
 async fn run_download_worker(state: AppState, info: Value) {
     let target_version = info
         .get("latest_version")
@@ -917,7 +1101,58 @@ async fn run_download_worker(state: AppState, info: Value) {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    match download_update_files(&state, &info).await {
+    let mut source = info
+        .get("source")
+        .and_then(|v| v.as_str())
+        .unwrap_or("github")
+        .to_string();
+    let mut result = download_update_files(&state, &info).await;
+
+    // GitHub 下载/校验失败时，改用 CNB Releases 备用源重试一次。
+    if result.is_err() && source == "github" {
+        let github_err = result.err().unwrap_or_default();
+        if let Ok((_exe, exe_dir)) = runtime_exe_paths() {
+            cleanup_staging_dir(&exe_dir.join(APP_STAGING_DIR)).await;
+        }
+        source = "cnb".to_string();
+        match fetch_cnb_latest_info().await {
+            Ok(cnb_info) => {
+                if cnb_info
+                    .get("update_available")
+                    .and_then(|v| v.as_bool())
+                    == Some(true)
+                {
+                    if let Ok(mut g) = lock_state(&state) {
+                        g.latest = Some(cnb_info.clone());
+                        g.checked_at = Some(Instant::now());
+                        g.remote_checked = true;
+                        g.error.clear();
+                    }
+                    result = download_update_files(&state, &cnb_info)
+                        .await
+                        .map_err(|cnb_err| {
+                            format!(
+                                "GitHub 下载失败：{}；CNB 备用源下载失败：{}",
+                                github_err, cnb_err
+                            )
+                        });
+                } else {
+                    result = Err(format!(
+                        "GitHub 下载失败：{}；CNB 备用源当前无可用更新",
+                        github_err
+                    ));
+                }
+            }
+            Err(cnb_err) => {
+                result = Err(format!(
+                    "GitHub 下载失败：{}；CNB 备用源不可用：{}",
+                    github_err, cnb_err
+                ));
+            }
+        }
+    }
+
+    match result {
         Ok(done) => {
             if let Ok(mut g) = lock_state(&state) {
                 g.download = done;
@@ -926,9 +1161,7 @@ async fn run_download_worker(state: AppState, info: Value) {
         Err(e) => {
             if let Ok((_exe, exe_dir)) = runtime_exe_paths() {
                 let staging = exe_dir.join(APP_STAGING_DIR);
-                let _ = tokio::fs::remove_file(staging.join(format!("{}.new", APP_EXE_ASSET))).await;
-                let _ = tokio::fs::remove_file(staging.join(format!("{}.part", APP_EXE_ASSET))).await;
-                let _ = tokio::fs::remove_dir_all(staging.join("locales")).await;
+                cleanup_staging_dir(&staging).await;
             }
             if let Ok(mut g) = lock_state(&state) {
                 let total = g.download.total;
@@ -941,6 +1174,7 @@ async fn run_download_worker(state: AppState, info: Value) {
                     percent: 0,
                     phase: "error".to_string(),
                     error: e,
+                    source: source.clone(),
                     target_version,
                     target_tag,
                     sha256: String::new(),
@@ -1009,6 +1243,11 @@ pub async fn start_download(state: &AppState) -> AppResult<Value> {
         .unwrap_or("")
         .to_string();
     let total = info.get("total_size").and_then(|v| v.as_u64()).unwrap_or(0);
+    let source = info
+        .get("source")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     {
         let mut g = lock_state(state)?;
         if g.download.active {
@@ -1023,6 +1262,7 @@ pub async fn start_download(state: &AppState) -> AppResult<Value> {
             percent: 0,
             phase: "downloading".to_string(),
             error: String::new(),
+            source,
             target_version,
             target_tag,
             sha256: String::new(),
@@ -1231,6 +1471,8 @@ pub async fn apply_update(state: &AppState) -> AppResult<Value> {
 mod tests {
     use super::*;
 
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn sha_of(ch: char) -> String {
         std::iter::repeat(ch).take(64).collect()
     }
@@ -1409,6 +1651,7 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use tokio::net::TcpListener;
 
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let exe_bytes = b"MZ-TEST-UPDATED-EXE-PAYLOAD-".repeat(128);
         let en_bytes = b"en-locale-brotli-test-bytes".to_vec();
         let zh_bytes = b"zh-tw-locale-brotli-test-bytes".to_vec();
@@ -1513,6 +1756,269 @@ mod tests {
         assert_eq!(std::fs::read(staging.join("locales").join("en.json.br")).unwrap(), en_bytes);
         assert_eq!(std::fs::read(staging.join("locales").join("zh-TW.json.br")).unwrap(), zh_bytes);
 
+        let _ = std::fs::remove_dir_all(&staging);
+        let _ = std::fs::remove_dir_all(&root);
+        server.abort();
+    }
+
+    #[test]
+    fn parse_cnb_latest_url_and_allowed_download_urls() {
+        let (tag, origin) = parse_cnb_latest_final_url(
+            "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases/tag/v0.6.2-build-2612301626",
+        )
+        .unwrap();
+        assert_eq!(tag, "v0.6.2-build-2612301626");
+        assert_eq!(origin, "https://cnb.cool");
+        assert!(parse_cnb_latest_final_url(
+            "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases"
+        )
+        .is_err());
+        assert!(is_allowed_download_url(
+            "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases/download/v0.6.2-build-1/TelaStudio.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://cnb.cool/other/TelaStudio/-/releases/download/v0.6.2-build-1/TelaStudio.exe"
+        ));
+        assert!(!is_allowed_download_url(
+            "http://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases/download/v0.6.2-build-1/TelaStudio.exe"
+        ));
+    }
+
+    type TestRoute = (u16, Vec<(String, String)>, Vec<u8>);
+
+    async fn spawn_test_server_on(
+        listener: tokio::net::TcpListener,
+        routes: HashMap<String, TestRoute>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let addr = listener.local_addr().unwrap();
+        let base = format!("http://{}", addr);
+        let routes = Arc::new(routes);
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let routes = routes.clone();
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 8192];
+                    let n = match socket.read(&mut buf).await {
+                        Ok(n) if n > 0 => n,
+                        _ => return,
+                    };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let mut parts = req.lines().next().unwrap_or("").split_whitespace();
+                    let method = parts.next().unwrap_or("GET");
+                    let path = parts
+                        .next()
+                        .unwrap_or("")
+                        .split('?')
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
+                    let (status, headers, body) = match routes.get(&path) {
+                        Some(v) => v.clone(),
+                        None => (404, vec![], b"not found".to_vec()),
+                    };
+                    let reason = match status {
+                        200 => "OK",
+                        302 => "Found",
+                        404 => "Not Found",
+                        500 => "Internal Server Error",
+                        503 => "Service Unavailable",
+                        _ => "OK",
+                    };
+                    let mut head = format!(
+                        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n",
+                        status,
+                        reason,
+                        body.len()
+                    );
+                    for (k, v) in headers {
+                        head.push_str(&format!("{}: {}\r\n", k, v));
+                    }
+                    head.push_str("\r\n");
+                    let _ = socket.write_all(head.as_bytes()).await;
+                    if method != "HEAD" {
+                        let _ = socket.write_all(&body).await;
+                    }
+                    let _ = socket.shutdown().await;
+                });
+            }
+        });
+        (base, server)
+    }
+
+    async fn spawn_test_server(
+        routes: HashMap<String, TestRoute>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        spawn_test_server_on(listener, routes).await
+    }
+
+    fn route_body(body: &[u8]) -> TestRoute {
+        (200, vec![], body.to_vec())
+    }
+
+    fn route_redirect(location: &str) -> TestRoute {
+        (302, vec![("Location".to_string(), location.to_string())], vec![])
+    }
+
+    fn add_cnb_routes(
+        routes: &mut HashMap<String, TestRoute>,
+        tag: &str,
+        exe: &[u8],
+        en: &[u8],
+        zh: &[u8],
+        sums: &str,
+    ) {
+        let tag_path = format!("/{}/-/releases/tag/{}", APP_REPO, tag);
+        routes.insert(tag_path.clone(), route_body(b"<html>release</html>"));
+        let dl = format!("/{}/-/releases/download/{}/", APP_REPO, tag);
+        routes.insert(format!("{}{}", dl, APP_EXE_ASSET), route_body(exe));
+        routes.insert(format!("{}en.json.br", dl), route_body(en));
+        routes.insert(format!("{}zh-TW.json.br", dl), route_body(zh));
+        routes.insert(format!("{}{}", dl, APP_CHECKSUMS_ASSET), route_body(sums.as_bytes()));
+        routes.insert("/cnb/latest".to_string(), route_redirect(&tag_path));
+    }
+
+    async fn wait_ready(state: &AppState, iterations: usize) -> Value {
+        let mut last = snapshot(state);
+        for _ in 0..iterations {
+            last = snapshot(state);
+            if last["download"]["active"] == false {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        last
+    }
+
+    #[tokio::test]
+    async fn check_falls_back_to_cnb_when_github_unavailable() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let exe_bytes = b"MZ-CNB-FALLBACK-EXE-".repeat(128);
+        let en_bytes = b"cnb-en-locale".to_vec();
+        let zh_bytes = b"cnb-zh-tw-locale".to_vec();
+        let exe_sha = sha256_hex(&exe_bytes);
+        let en_sha = sha256_hex(&en_bytes);
+        let zh_sha = sha256_hex(&zh_bytes);
+        let tag = "v9.9.9-build-9999999998";
+        let sums = format!(
+            "{}  {}\n{}  en.json.br\n{}  zh-TW.json.br\n",
+            exe_sha, APP_EXE_ASSET, en_sha, zh_sha
+        );
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/github/latest".to_string(),
+            (503, vec![], b"unavailable".to_vec()),
+        );
+        add_cnb_routes(&mut routes, tag, &exe_bytes, &en_bytes, &zh_bytes, &sums);
+        let (base, server) = spawn_test_server(routes).await;
+
+        let root = std::env::temp_dir().join(format!("tela_app_update_cnb_check_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let state = AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+        std::env::set_var("TELA_APP_UPDATE_API", format!("{}/github/latest", base));
+        std::env::set_var("TELA_APP_UPDATE_CNB_API", format!("{}/cnb/latest", base));
+        let checked = check_async(&state, true).await;
+        std::env::remove_var("TELA_APP_UPDATE_API");
+        std::env::remove_var("TELA_APP_UPDATE_CNB_API");
+        assert_eq!(checked["checked"], true, "snapshot: {}", checked);
+        assert_eq!(checked["source"], "cnb");
+        assert_eq!(checked["error"], "");
+        assert_eq!(checked["update_available"], true);
+        assert_eq!(checked["latest_tag"], tag);
+
+        let started = start_download(&state).await.unwrap();
+        assert_eq!(started["download"]["active"], true, "snapshot: {}", started);
+        let last = wait_ready(&state, 600).await;
+        assert_eq!(last["download"]["ready"], true, "download error: {}", last["download"]["error"]);
+        assert_eq!(last["download"]["source"], "cnb");
+        assert_eq!(last["source"], "cnb");
+        let (_exe, exe_dir) = runtime_exe_paths().unwrap();
+        let staging = exe_dir.join(APP_STAGING_DIR);
+        assert_eq!(
+            std::fs::read(staging.join(format!("{}.new", APP_EXE_ASSET))).unwrap(),
+            exe_bytes
+        );
+        let _ = std::fs::remove_dir_all(&staging);
+        let _ = std::fs::remove_dir_all(&root);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn download_failure_falls_back_to_cnb() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let exe_bytes = b"MZ-CNB-DOWNLOAD-FALLBACK-".repeat(128);
+        let en_bytes = b"cnb-en-locale-2".to_vec();
+        let zh_bytes = b"cnb-zh-tw-locale-2".to_vec();
+        let exe_sha = sha256_hex(&exe_bytes);
+        let en_sha = sha256_hex(&en_bytes);
+        let zh_sha = sha256_hex(&zh_bytes);
+        let tag = "v9.9.9-build-9999999997";
+        let sums = format!(
+            "{}  {}\n{}  en.json.br\n{}  zh-TW.json.br\n",
+            exe_sha, APP_EXE_ASSET, en_sha, zh_sha
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+
+        let github_base = format!("{}/{}/releases/download/{}", base, APP_REPO, tag);
+        let payload = json!({
+            "tag_name": tag,
+            "name": "fallback test",
+            "body": "",
+            "published_at": "2026-12-31T00:00:00Z",
+            "assets": [
+                {"name": APP_EXE_ASSET, "browser_download_url": format!("{}/{}", github_base, APP_EXE_ASSET), "size": exe_bytes.len(), "digest": format!("sha256:{}", exe_sha)},
+                {"name": "en.json.br", "browser_download_url": format!("{}/en.json.br", github_base), "size": en_bytes.len()},
+                {"name": "zh-TW.json.br", "browser_download_url": format!("{}/zh-TW.json.br", github_base), "size": zh_bytes.len()},
+                {"name": APP_CHECKSUMS_ASSET, "browser_download_url": format!("{}/{}", github_base, APP_CHECKSUMS_ASSET), "size": sums.len()},
+            ]
+        });
+        let mut routes = HashMap::new();
+        routes.insert(
+            "/github/latest".to_string(),
+            route_body(&serde_json::to_vec(&payload).unwrap()),
+        );
+        for name in [APP_EXE_ASSET, "en.json.br", "zh-TW.json.br", APP_CHECKSUMS_ASSET] {
+            routes.insert(
+                format!("/{}/releases/download/{}/{}", APP_REPO, tag, name),
+                (500, vec![], b"github download failed".to_vec()),
+            );
+        }
+        add_cnb_routes(&mut routes, tag, &exe_bytes, &en_bytes, &zh_bytes, &sums);
+        let (server_base, server) = spawn_test_server_on(listener, routes).await;
+        assert_eq!(server_base, base);
+
+        let root = std::env::temp_dir().join(format!("tela_app_update_cnb_dl_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let state = AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+        std::env::set_var("TELA_APP_UPDATE_API", format!("{}/github/latest", base));
+        std::env::set_var("TELA_APP_UPDATE_CNB_API", format!("{}/cnb/latest", base));
+        let checked = check_async(&state, true).await;
+        assert_eq!(checked["source"], "github", "snapshot: {}", checked);
+        assert_eq!(checked["update_available"], true);
+
+        let started = start_download(&state).await.unwrap();
+        assert_eq!(started["download"]["active"], true, "snapshot: {}", started);
+        let last = wait_ready(&state, 800).await;
+        std::env::remove_var("TELA_APP_UPDATE_API");
+        std::env::remove_var("TELA_APP_UPDATE_CNB_API");
+        assert_eq!(last["download"]["ready"], true, "download error: {}", last["download"]["error"]);
+        assert_eq!(last["download"]["source"], "cnb");
+        assert_eq!(last["source"], "cnb");
+        assert_eq!(last["download"]["target_tag"], tag);
+        let (_exe, exe_dir) = runtime_exe_paths().unwrap();
+        let staging = exe_dir.join(APP_STAGING_DIR);
+        assert_eq!(
+            std::fs::read(staging.join(format!("{}.new", APP_EXE_ASSET))).unwrap(),
+            exe_bytes
+        );
         let _ = std::fs::remove_dir_all(&staging);
         let _ = std::fs::remove_dir_all(&root);
         server.abort();

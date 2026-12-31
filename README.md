@@ -10,7 +10,7 @@
 
 **Tela Studio** 是一个面向 [sfumato-ai/tela](https://github.com/sfumato-ai/tela) 的 Windows 桌面工作台，使用 **Tauri 2 + Rust** 构建为单文件绿色程序，前端为纯静态 HTML / CSS / JavaScript。它把 MiniMax-H3 视频生成、视频换人、图片生成、高清超分、模型与引擎管理、任务队列、素材与提示词管理整合到一套可离线使用的桌面界面中。
 
-项目源代码托管在 <https://github.com/MagicCheshireMeow/TelaStudio>，发布版与多语言资源托管在 [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases)。
+项目源代码托管在 <https://github.com/MagicCheshireMeow/TelaStudio>，并同步镜像到 <https://cnb.cool/MagicCheshireMeow/TelaStudio>；发布版与多语言资源托管在 [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases) 与 [CNB Releases](https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases)。
 
 > Tela Studio 是独立项目，与 Sfumato AI 无隶属关系。`tela` 引擎、CUDA 运行库、FFmpeg 与模型权重不随本项目分发，需由用户自行安装或通过应用内下载功能按需获取，并遵守各自许可证。
 
@@ -28,7 +28,7 @@
 
 ## 下载与运行
 
-前往 [Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases) 下载最新版本。每个 Release 中主程序资产的文件名恒定为 **`TelaStudio.exe`**，不随版本号变化：
+前往 [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases) 或 [CNB Releases（备用下载源）](https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases) 下载最新版本。每个 Release 中主程序资产的文件名恒定为 **`TelaStudio.exe`**，不随版本号变化；完整版本号与 build 戳在应用内相关页面及 exe 文件属性中查看：
 
 | 资产 | 说明 |
 | --- | --- |
@@ -75,27 +75,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 2. 用当前时间生成 `src-tauri/src/build_version.rs` 中的完整版本号 `v<版本> build <YYMMDDHHMM>`；
 3. 将 `studio/static` 暂存为 `studio/dist-prod`，并把 `en` / `zh-TW` 字典压缩同步到 `deliverables/locales/`；
 4. 执行 `cargo build --release --target x86_64-pc-windows-msvc`；
-5. 校验单文件产物（不动态依赖 `WebView2Loader.dll`）并复制为 `deliverables/TelaStudio-v<版本>-build-<时间戳>.exe`。
+5. 校验单文件产物（不动态依赖 `WebView2Loader.dll`）并复制为固定文件名 `deliverables/TelaStudio.exe`，同时把版本号与 build 戳写入 exe 文件属性并生成 `deliverables/SHA256SUMS.txt`。
 
 ### 发布新版本
 
 1. 更新 `TELA_VERSION.marker`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 中的语义版本并提交。
-2. 运行上面的构建命令，得到新的发布 exe。
-3. 生成校验文件：
-
-   ```powershell
-   $stamp = "2612301556" # 替换为本次构建时间戳
-   $dir = "deliverables"
-   $files = @("TelaStudio.exe", "en.json.br", "zh-TW.json.br")
-   $lines = foreach ($name in $files) {
-     $path = if ($name -eq "TelaStudio.exe") { Join-Path $dir "TelaStudio-v0.6.2-build-$stamp.exe" } else { Join-Path $dir "locales\$name" }
-     $hash = (Get-FileHash $path -Algorithm SHA256).Hash
-     "$hash  $name"
-   }
-   $lines | Set-Content -Encoding ascii "$dir\SHA256SUMS.txt"
-   ```
-
-4. 在 GitHub 创建 Release，tag 为 `v<版本>-build-<时间戳>`，上传固定命名的 `TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。
+2. 运行上面的构建命令，得到新的发布 exe `deliverables/TelaStudio.exe`、外挂语言包与 `deliverables/SHA256SUMS.txt`。
+3. 在 GitHub 与 CNB 分别创建 Release，tag 为 `v<版本>-build-<时间戳>`，上传固定命名的 `TelaStudio.exe`、`en.json.br`、`zh-TW.json.br`、`SHA256SUMS.txt`。发布说明中附上打赏支持段与二维码。
 
 ## 目录结构
 
@@ -105,7 +91,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 │  ├─ src/                    # Rust 源码（路由、任务、引擎、模型等）
 │  ├─ capabilities/           # Tauri 权限能力配置
 │  ├─ icons/                  # 应用图标
-│  ├─ build.rs                # 构建期压缩内嵌 zh-CN 字典
+│  ├─ build.rs                # 构建期压缩内嵌 zh-CN 字典并注入文件属性版本
 │  ├─ tauri.conf.json         # Tauri 配置
 │  └─ Cargo.toml / Cargo.lock
 ├─ studio/
@@ -127,7 +113,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 
 Tela Studio is a portable Windows desktop workbench for [sfumato-ai/tela](https://github.com/sfumato-ai/tela), built with Tauri 2 + Rust and a static HTML/CSS/JavaScript frontend. It provides dedicated workspaces for MiniMax-H3 video generation, video character swap/editing, image generation, and upscaling, together with engine/FFmpeg/model management, a task queue, gallery/history, an asset library, prompt management, optional OpenAI-compatible AI helpers, and an MCP HTTP server.
 
-Download the latest release from [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases). The main executable asset is always named `TelaStudio.exe`. Simplified Chinese is embedded; place `en.json.br` and `zh-TW.json.br` in a sibling `locales/` directory for English and Traditional Chinese.
+Download the latest release from [GitHub Releases](https://github.com/MagicCheshireMeow/TelaStudio/releases) or [CNB Releases](https://cnb.cool/MagicCheshireMeow/TelaStudio/-/releases) (backup mirror). The main executable asset is always named `TelaStudio.exe`; the full version and build stamp are shown in the app and in the executable's Windows file properties. Simplified Chinese is embedded; place `en.json.br` and `zh-TW.json.br` in a sibling `locales/` directory for English and Traditional Chinese.
 
 ## 打赏支持
 

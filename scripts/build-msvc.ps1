@@ -121,15 +121,33 @@ if (-not $semverLine -or $semverLine.Matches[0].Groups[1].Value -ne $TelaVersion
     throw "build_version.rs::SEMVER_VERSION 与 TELA_VERSION.marker $TelaVersion 不一致"
 }
 if ($confJson.version -ne $TelaVersion) { throw 'tauri.conf.json.version 与真源不一致' }
-# 产物命名：TelaStudio-v<tela版本>-build-<10 位 YYMMDDHHMM>.exe。
-$FinalName = "TelaStudio-v$TelaVersion-build-$BuildStamp.exe"
+# 产物命名：固定为 deliverables/TelaStudio.exe；版本号与 build 写入软件内页面及 exe 文件属性。
+$FinalName = 'TelaStudio.exe'
 # Ensure the deliverables directory exists before copying the final artifact.
 $DeliverablesDir = Join-Path $Root 'deliverables'
 if (-not (Test-Path $DeliverablesDir)) { New-Item -ItemType Directory -Path $DeliverablesDir -Force | Out-Null }
 $FinalPath = Join-Path $DeliverablesDir $FinalName
 Copy-Item -Path $Exe -Destination $FinalPath -Force
 Write-Host "  版本号已嵌入且四源一致: $BuildVersion" -ForegroundColor Green
-Write-Host "  Delivered artifact: deliverables/$FinalName" -ForegroundColor Green
+Write-Host "  Delivered artifact: deliverables/$FinalName (固定文件名)" -ForegroundColor Green
+
+# Windows 文件属性必须体现完整版本号与 build 戳（ProductVersion/FileVersion：<semver>+build.<stamp>）。
+$vi = (Get-Item $FinalPath).VersionInfo
+if (($vi.FileVersion -notmatch [regex]::Escape($TelaVersion)) -or ($vi.FileVersion -notmatch [regex]::Escape($BuildStamp))) {
+    throw "PE FileVersion 未包含版本号与 build 戳: '$($vi.FileVersion)'（期望含 $TelaVersion / $BuildStamp）"
+}
+if (($vi.ProductVersion -notmatch [regex]::Escape($TelaVersion)) -or ($vi.ProductVersion -notmatch [regex]::Escape($BuildStamp))) {
+    throw "PE ProductVersion 未包含版本号与 build 戳: '$($vi.ProductVersion)'（期望含 $TelaVersion / $BuildStamp）"
+}
+Write-Host "  PE 文件属性版本: FileVersion=$($vi.FileVersion) / ProductVersion=$($vi.ProductVersion)" -ForegroundColor Green
+
+# 生成发布用 SHA256SUMS.txt（固定资产名）。
+$sumLines = foreach ($name in @('TelaStudio.exe', 'en.json.br', 'zh-TW.json.br')) {
+    $p = if ($name -eq 'TelaStudio.exe') { $FinalPath } else { Join-Path $DeliverablesDir "locales\$name" }
+    if (-not (Test-Path $p)) { throw "生成 SHA256SUMS 失败：缺少 $p" }
+    "$((Get-FileHash $p -Algorithm SHA256).Hash)  $name"
+}
+$sumLines | Set-Content -Path (Join-Path $DeliverablesDir 'SHA256SUMS.txt') -Encoding ascii
 
 Write-Host '==> [5/5] 交付摘要' -ForegroundColor Cyan
 Write-Host '构建完成：MSVC target 单文件绿色 exe，无安装包、无 sidecar、无 GNU 汇编桩。' -ForegroundColor Green

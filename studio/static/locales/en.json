@@ -5622,5 +5622,8 @@
   "更新已下载并校验完成": "Update downloaded and verified",
   "点击重启并更新": "click Restart and update",
   "下载完成后会自动校验并替换当前程序": "it will be verified and installed automatically after download",
-  "应用更新": "App update"
+  "应用更新": "App update",
+  "正在检查最新版本…": "Checking for the latest version…",
+  "更新源：GitHub": "Update source: GitHub",
+  "更新源：CNB（GitHub 备用源）": "Update source: CNB (GitHub fallback)"
 }
