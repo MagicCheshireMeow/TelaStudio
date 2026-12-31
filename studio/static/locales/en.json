@@ -5625,5 +5625,8 @@
   "应用更新": "App update",
   "正在检查最新版本…": "Checking for the latest version…",
   "更新源：GitHub": "Update source: GitHub",
-  "更新源：CNB（GitHub 备用源）": "Update source: CNB (GitHub fallback)"
+  "更新源：CNB（GitHub 备用源）": "Update source: CNB (GitHub fallback)",
+  "更新源": "Update source",
+  "备用源": "fallback source",
+  "正在检查最新版本": "Checking for the latest version"
 }
