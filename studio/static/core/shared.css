@@ -322,13 +322,6 @@
   .lang-select:hover { border-color: var(--blue-l); color: var(--blue); }
   html[data-theme="dark"] .lang-select { color: var(--ink-3); }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-  .upd-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 9px; border-radius: 99px;
-    background: var(--blue-s); border: 1px solid var(--blue-l); color: var(--blue);
-    font-size: 11.5px; font-weight: 700; cursor: pointer; transition: 0.15s; white-space: nowrap;
-  }
-  .upd-pill:hover { background: #DBEAFE; border-color: var(--blue); }
   .upd-card {
     background: var(--soft); border: 1px solid var(--line); border-radius: 12px;
     padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
@@ -341,18 +334,6 @@
   .upd-ver-row code {
     background: #fff; border: 1px solid var(--line); border-radius: 6px;
     padding: 1px 6px; font-size: 11.5px; font-weight: 700; color: var(--ink);
-  }
-  .upd-notes {
-    margin: 0; max-height: 170px; overflow-y: auto;
-    background: #fff; border: 1px solid var(--line); border-radius: 9px;
-    padding: 10px 12px; font-size: 12px; line-height: 1.55;
-    white-space: pre-wrap; word-break: break-word; color: var(--ink-2);
-    font-family: inherit;
-  }
-  .upd-bak-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px;
-    font-size: 12px;
   }
   .restart-overlay {
     position: fixed; inset: 0; z-index: 95;
@@ -1476,8 +1457,6 @@
   html[data-theme="dark"] .lb-inner,
   html[data-theme="dark"] .ref-pop,
   html[data-theme="dark"] .restart-card,
-  html[data-theme="dark"] .upd-bak-row,
-  html[data-theme="dark"] .upd-notes,
   html[data-theme="dark"] .upd-ver-row code,
   html[data-theme="dark"] .pf-chip,
   html[data-theme="dark"] .ph-row { background: var(--surface); border-color: var(--line); color: var(--ink); }

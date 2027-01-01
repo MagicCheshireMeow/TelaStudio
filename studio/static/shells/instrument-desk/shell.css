@@ -2369,16 +2369,11 @@ html[data-skin="instrument-desk"] .upd-card.ok { background: var(--ok-soft); bor
 html[data-skin="instrument-desk"] .upd-card.info { background: var(--accent-soft); border-color: var(--blue-l); }
 html[data-skin="instrument-desk"] .upd-card.warn { background: var(--amber-s); border-color: var(--amber-l); }
 html[data-skin="instrument-desk"] .upd-card.err { background: var(--bad-soft); border-color: var(--red-l); }
-html[data-skin="instrument-desk"] .upd-notes,
-html[data-skin="instrument-desk"] .upd-bak-row,
 html[data-skin="instrument-desk"] .upd-ver-row code {
   background: var(--field);
   border-color: var(--line);
   color: var(--ink-2);
 }
-html[data-skin="instrument-desk"] .upd-notes,
-html[data-skin="instrument-desk"] .upd-bak-row { border-radius: 4px; }
-html[data-skin="instrument-desk"] .upd-pill:hover {
   background: var(--blue-s);
   border-color: var(--blue);
   color: var(--accent-ink);
@@ -2392,8 +2387,6 @@ html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.ok { background: 
 html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.info { background: var(--accent-soft); border-color: var(--blue-l); }
 html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.warn { background: var(--amber-s); border-color: var(--amber-l); }
 html[data-skin="instrument-desk"][data-theme="dark"] .upd-card.err { background: var(--bad-soft); border-color: var(--red-l); }
-html[data-skin="instrument-desk"][data-theme="dark"] .upd-notes,
-html[data-skin="instrument-desk"][data-theme="dark"] .upd-bak-row,
 html[data-skin="instrument-desk"][data-theme="dark"] .upd-ver-row code {
   background: var(--field);
   border-color: var(--line);

@@ -2154,9 +2154,9 @@ function setTask(t) {
     document.getElementById('b-' + k)?.classList.toggle('hidden', k !== t);
     document.getElementById('p-' + k)?.classList.toggle('hidden', k !== t);
   });
-  const ctas = { swap: getSwapCtaLabel(), video: '开始生成有声视频', image: '生成超清大图', upscale: '开始原生高清超分' };
-  document.getElementById('bCta').textContent = ctas[t] || '开始生成';
-  document.getElementById('pCta').textContent = ctas[t] || '开始生成';
+  const ctas = { swap: engineTr(getSwapCtaLabel()), video: engineTr('开始生成有声视频'), image: engineTr('生成超清大图'), upscale: engineTr('开始原生高清超分') };
+  document.getElementById('bCta').textContent = ctas[t] || engineTr('开始生成');
+  document.getElementById('pCta').textContent = ctas[t] || engineTr('开始生成');
   mountStage();
   if (mode === 'pro') { renderProRail(); resetSteps(t); }
   syncBatchUiFromState();
@@ -2244,14 +2244,14 @@ function setSwapEngine(eng, opts = {}) {
   toggleEl('pSwapDetectCutsBtn', isEdit);
 
   const bT2 = document.getElementById('bSwapStep2Title');
-  if (bT2) bT2.textContent = isEdit ? '描述视频修改与关键帧锚定' : (isRemake ? '描述新角色（可选关键帧锚定）' : '告诉 AI 怎么换');
+  if (bT2) bT2.textContent = engineTr(isEdit ? '描述视频修改与关键帧锚定' : (isRemake ? '描述新角色（可选关键帧锚定）' : '告诉 AI 怎么换'));
   const pT2 = document.getElementById('psStep2Title');
-  if (pT2) pT2.textContent = isEdit ? '编辑参考帧、原视频与编辑指令' : '角色图、原视频与定向指令';
+  if (pT2) pT2.textContent = engineTr(isEdit ? '编辑参考帧、原视频与编辑指令' : '角色图、原视频与定向指令');
   const pPL = document.getElementById('psPromptLabel');
-  if (pPL) pPL.textContent = isEdit ? '视频编辑指令（必填，直接送入 Viggle Edit）' : '最终换人提示词（可自定义微调）';
+  if (pPL) pPL.textContent = engineTr(isEdit ? '视频编辑指令（必填，直接送入 Viggle Edit）' : '最终换人提示词（可自定义微调）');
 
   if (task === 'swap') {
-    const lbl = getSwapCtaLabel();
+    const lbl = engineTr(getSwapCtaLabel());
     const bCta = document.getElementById('bCta');
     const pCta = document.getElementById('pCta');
     if (bCta) bCta.textContent = lbl;
@@ -11346,47 +11346,6 @@ function syncUpdateMetaFromStatus() {
   if (document.getElementById('updateModal')?.classList.contains('open')) renderUpdateModal();
 }
 
-/* 更新说明来自 GitHub Release 正文（Markdown）；以纯文本方式去除控制标记，
-   避免关于弹窗里直接暴露 `##` 标题、Markdown 图片/链接语法。 */
-function formatReleaseNotesForDisplay(raw) {
-  if (!raw) return '';
-  const inline = (s) => String(s)
-    .replace(/<img\b[^>]*>/gi, (tag) => {
-      const alt = tag.match(/\balt\s*=\s*["']([^"']*)["']/i);
-      return alt && alt[1] ? '［图片：' + alt[1] + '］' : '［图片］';
-    })
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => (alt ? '［图片：' + alt + '］' : '［图片］'))
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .trim();
-  const out = [];
-  const pushLine = (prefix, content) => {
-    const text = inline(content);
-    if (text) out.push(prefix + text);
-  };
-  for (const rawLine of String(raw).replace(/\r\n?/g, '\n').split('\n')) {
-    const line = rawLine.trim();
-    if (!line) {
-      if (out.length && out[out.length - 1] !== '') out.push('');
-      continue;
-    }
-    if (/^([-*_])\1{2,}$/.test(line)) continue;
-    let m = line.match(/^#{1,6}\s+(.*)$/);
-    if (m) { pushLine('', m[1]); continue; }
-    m = line.match(/^>\s?(.*)$/);
-    if (m) { pushLine('', m[1]); continue; }
-    m = line.match(/^[-*+]\s+(.*)$/);
-    if (m) { pushLine('• ', m[1]); continue; }
-    pushLine('', line);
-  }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
 function renderUpdateModal() {
   const localMeta = appStatus?.update || {};
   // Requirement B: About dialog must show the full version including build tag.
@@ -11419,16 +11378,16 @@ function renderUpdateModal() {
   if (telaCard && m.cls) telaCard.classList.add(m.cls);
   if (telaBadge) {
     telaBadge.className = 'badge ' + m.bcls;
-    telaBadge.textContent = m.lbl;
+    telaBadge.textContent = engineTr(m.lbl);
   }
   const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   const telaExists = tc.tela_exists != null ? tc.tela_exists : (es ? es.exists : false);
   const localVer = tc.local_version || (es && es.local_version) || '';
   const latestVer = (es && es.latest_version) || tc.best_version || localMeta.current_version || '0.6.2';
-  setText('updTelaLocal', telaExists ? (localVer ? 'v' + localVer : '未知') : '未安装');
+  setText('updTelaLocal', telaExists ? (localVer ? 'v' + localVer : engineTr('未知')) : engineTr('未安装'));
   setText('updTelaBest', 'v' + latestVer);
   setText('updTelaMin', 'v' + (tc.min_version || '0.5.1'));
-  setText('updTelaSummary', (es && es.summary) || tc.summary || '版本未知 · 请重试');
+  setText('updTelaSummary', engineTr((es && es.summary) || tc.summary || '版本未知 · 请重试'));
   const tLink = document.getElementById('updTelaLink');
   if (tLink) tLink.href = tc.releases_url || (es && es.releases_url) || 'https://github.com/sfumato-ai/tela/releases';
   const hwEl = document.getElementById('updTelaHw');
@@ -11450,11 +11409,11 @@ function renderUpdateModal() {
   if (updBtn) {
     const unsupported = hw.auto_download_supported === false;
     updBtn.disabled = false;
-    if (unsupported) updBtn.textContent = '查看引擎安装选项';
-    else if (es && es.status === 'update_available') updBtn.textContent = '下载并更新引擎';
-    else if (es && es.status === 'missing') updBtn.textContent = '自动下载并安装引擎';
-    else if (es && es.status === 'unknown') updBtn.textContent = '重新下载并安装引擎';
-    else updBtn.textContent = '自动下载 / 更新引擎';
+    if (unsupported) updBtn.textContent = engineTr('查看引擎安装选项');
+    else if (es && es.status === 'update_available') updBtn.textContent = engineTr('下载并更新引擎');
+    else if (es && es.status === 'missing') updBtn.textContent = engineTr('自动下载并安装引擎');
+    else if (es && es.status === 'unknown') updBtn.textContent = engineTr('重新下载并安装引擎');
+    else updBtn.textContent = engineTr('自动下载 / 更新引擎');
   }
   try { renderAppUpdateCard(); } catch (err) { console.error('renderAppUpdateCard failed:', err); }
 }
@@ -11680,12 +11639,6 @@ function renderAppUpdateCard() {
     errEl.textContent = errText;
     errEl.style.display = errText ? '' : 'none';
   }
-  const notesEl = document.getElementById('updAppNotes');
-  if (notesEl) {
-    const notes = d.active ? '' : formatReleaseNotesForDisplay(st.release_notes || '');
-    notesEl.textContent = notes;
-    notesEl.style.display = notes ? '' : 'none';
-  }
 
   const wrap = document.getElementById('updAppProgressWrap');
   const bar = document.getElementById('updAppProgressBar');
@@ -11822,9 +11775,9 @@ function renderAppUpdateCard() {
           document.getElementById('b-' + k)?.classList.toggle('hidden', k !== task);
           document.getElementById('p-' + k)?.classList.toggle('hidden', k !== task);
         });
-        const ctas = { swap: getSwapCtaLabel(), video: '开始生成有声视频', image: '生成超清大图', upscale: '开始原生高清超分' };
-        const bc = document.getElementById('bCta'); if (bc) bc.textContent = ctas[task] || '开始生成';
-        const pc = document.getElementById('pCta'); if (pc) pc.textContent = ctas[task] || '开始生成';
+        const ctas = { swap: engineTr(getSwapCtaLabel()), video: engineTr('开始生成有声视频'), image: engineTr('生成超清大图'), upscale: engineTr('开始原生高清超分') };
+        const bc = document.getElementById('bCta'); if (bc) bc.textContent = ctas[task] || engineTr('开始生成');
+        const pc = document.getElementById('pCta'); if (pc) pc.textContent = ctas[task] || engineTr('开始生成');
         document.getElementById('btn-beg')?.classList.toggle('active', mode === 'beginner');
         document.getElementById('btn-pro')?.classList.toggle('active', mode === 'pro');
         document.getElementById('beginnerView')?.classList.toggle('hidden', mode !== 'beginner');
