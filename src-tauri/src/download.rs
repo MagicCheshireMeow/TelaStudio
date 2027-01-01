@@ -173,6 +173,8 @@ fn spawn_download_drain(state: crate::app_state::AppState) {
                 break;
             };
             // 串行获取 models/ 资源；若当前有渲染/其它系统任务占用则等待并自动重试。
+            // O5：改为「释放通知 + 有上限退避(100ms→1s)」，资源释放可立即唤醒，空闲时最多 1s 探测一次。
+            let mut wait_backoff = std::time::Duration::from_millis(100);
             let handle = loop {
                 match state.queue.acquire_task(
                     &job.title,
@@ -181,7 +183,8 @@ fn spawn_download_drain(state: crate::app_state::AppState) {
                 ) {
                     Ok(h) => break h,
                     Err(_) => {
-                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                        state.queue.wait_for_task_release(wait_backoff).await;
+                        wait_backoff = (wait_backoff * 2).min(std::time::Duration::from_secs(1));
                     }
                 }
             };
@@ -584,6 +587,50 @@ fn env_preflight_from_probe(probe: &crate::hw::ProbeDigest) -> (bool, bool) {
     (probe.cublas_ok, probe.ffmpeg_ok)
 }
 
+/// Q4 + N4：下载任务取消桥接。
+/// - 带 per-task token（队列任务/系统任务）时**只看 token**，不再 OR 渲染全局 `cancel_flag`，
+///   避免渲染取消误停下载；全局标志仅在无 task token（旧调用）时作为兜底。
+/// - 同时把 token 变化同步到 `download_one`/fastdl 与预检共用的 `cancel` 标志，
+///   因此取消在预检阶段即刻生效（修复 Q4：此前 token 只写入从不清理的局部 cancel）。
+fn spawn_cancel_bridge(
+    state: &crate::app_state::AppState,
+    cancel_token: Option<Arc<AtomicBool>>,
+    cancel: Arc<AtomicBool>,
+) -> tokio::task::JoinHandle<()> {
+    let has_task_token = cancel_token.is_some();
+    let st = state.clone();
+    tokio::spawn(async move {
+        loop {
+            let task_cancelled = cancel_token
+                .as_ref()
+                .map(|t| t.load(Ordering::SeqCst))
+                .unwrap_or(false);
+            let global_cancelled = if has_task_token {
+                false
+            } else {
+                // 与 env_fix::is_cancelled / engine 全局兜底一致：渲染取消标志与队列取消标志任一置位即取消。
+                st.cancel_flag.lock().map(|g| *g).unwrap_or(false) || st.queue.cancel_flag()
+            };
+            if task_cancelled || global_cancelled {
+                cancel.store(true, Ordering::SeqCst);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+}
+
+/// 取消桥接后台任务守卫：离开作用域即中止，防止泄漏。
+struct CancelBridgeGuard {
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for CancelBridgeGuard {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// 批量下载入口（供 router 调用）：下载前环境自检（P1-05②），逐模型下载。
 /// `lang` 为本请求语言（I18N-04），用于降级/错误文案。
 pub async fn download_models(
@@ -600,46 +647,59 @@ pub async fn download_models(
         return Ok(json!({"ok": true, "completed": [], "items": [], "download_source": cfg.model_source.as_canonical_str()}));
     }
 
+    // Q4/N4：在任何 await 之前建立取消桥接并纳入守卫（提前返回/取消都会中止后台任务）。
+    let cancel = Arc::new(AtomicBool::new(false));
+    let _cancel_bridge = CancelBridgeGuard {
+        task: spawn_cancel_bridge(state, cancel_token.clone(), cancel.clone()),
+    };
+
     // P0-1：单次轻量探测摘要替代两次完整 /api/status 构建。
     let probe = crate::hw::probe_digest_async(state).await;
     // P1-05② 前置自检：缺 CUDA/FFmpeg 自动修复或给出明确提示（静默失败 -> 明确）。
     // 自检为非阻断：修复失败也广播提示后继续下载，避免阻断离线用户。
-    {
+    // N1：预检传入下载任务取消源，取消时立即停止修复并进入下面的取消收尾，不再无谓等待。
+    if !cancel.load(Ordering::SeqCst) {
         // R7-02：使用 ProbeDigest 的真实 cublas_ok（此前硬编码 true 使自动修复分支永不触发）。
         let (cublas_ok, ffmpeg_ok) = env_preflight_from_probe(&probe);
-        if !cublas_ok {
+        if !cublas_ok && !cancel.load(Ordering::SeqCst) {
             broadcast_download_line(&state.events, crate::i18n::message("env.fix.probing", lang) + "：检测到 CUDA 运行库缺失，尝试自动修复…");
-            if let Err(e) = crate::env_fix::fix_cublas(state).await {
-                broadcast_download_line(&state.events, format!("{} {}", crate::i18n::message("env.fix.failed", lang).replace("{what}", "CUDA 运行库"), e.detail()));
+            match crate::env_fix::fix_cublas_cancellable(state, Some(cancel.clone())).await {
+                Ok(_) => {}
+                Err(AppError::Cancelled) => {}
+                Err(e) => {
+                    broadcast_download_line(&state.events, format!("{} {}", crate::i18n::message("env.fix.failed", lang).replace("{what}", "CUDA 运行库"), e.detail()));
+                }
             }
         }
-        if !ffmpeg_ok {
+        if !ffmpeg_ok && !cancel.load(Ordering::SeqCst) {
             broadcast_download_line(&state.events, crate::i18n::message("env.fix.probing", lang) + "：检测到 FFmpeg 缺失，尝试自动修复…");
-            if let Err(e) = crate::env_fix::fix_ffmpeg(state, false).await {
-                broadcast_download_line(&state.events, format!("{} {}", crate::i18n::message("env.fix.failed", lang).replace("{what}", "FFmpeg"), e.detail()));
+            match crate::env_fix::fix_ffmpeg_cancellable(state, false, Some(cancel.clone())).await {
+                Ok(_) => {}
+                Err(AppError::Cancelled) => {}
+                Err(e) => {
+                    broadcast_download_line(&state.events, format!("{} {}", crate::i18n::message("env.fix.failed", lang).replace("{what}", "FFmpeg"), e.detail()));
+                }
             }
         }
     }
 
-    // 获取三源探测结果（TTL 缓存复用；固定源也会拿探测数据用于降级排序）。
-    let probe_results = source_probe::get_or_probe_shared(&state.probe_cache, false).await;
+    // 获取三源探测结果（TTL 缓存复用；固定源也会拿探测数据用于降级排序）。已取消则跳过网络探测。
+    let probe_results = if cancel.load(Ordering::SeqCst) {
+        Vec::new()
+    } else {
+        source_probe::get_or_probe_shared(&state.probe_cache, false).await
+    };
 
     // P1-05③：gpu_cc 来自轻量探测摘要（不再硬编码 0，也不重复聚合 status）。
     let gpu_cc = probe.gpu_cc;
 
-    let cancel = Arc::new(AtomicBool::new(false));
     let mut completed = Vec::new();
     let mut outcomes = Vec::new();
     let total = targets.len();
 
     for (idx, model) in targets.iter().enumerate() {
-        // Q7：per-task token 优先；全局标志仅作渲染取消兜底，互不误停。
-        let task_cancelled = cancel_token
-            .as_ref()
-            .map(|t| t.load(Ordering::SeqCst))
-            .unwrap_or(false);
-        if task_cancelled || state.cancel_flag.lock().map(|g| *g).unwrap_or(false) {
-            cancel.store(true, Ordering::SeqCst);
+        // Q4/N4：桥接标志已包含 per-task token（或无 token 时的全局兜底），预检、循环、fastdl 共用同一标志。
+        if cancel.load(Ordering::SeqCst) {
             break;
         }
         broadcast_download_line(
@@ -794,6 +854,96 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(env_preflight_from_probe(&ready), (true, true));
+    }
+
+    /// Q4 + N4：取消桥接——带 task token 时只看 token（全局渲染标志不误停）；
+    /// token 置位后 50ms 轮询内必须反映到共享 cancel；无 token 时全局标志兜底生效。
+    #[tokio::test]
+    async fn q4_n4_cancel_bridge_honors_task_token_and_isolates_global_flag() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_dl_cancel_bridge_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&root);
+        let state = crate::app_state::AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+
+        // 有 task token：全局渲染取消置位不得影响下载任务；token 置位后必须触发取消。
+        state.queue.set_cancel_flag(true);
+        let token = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let h1 = spawn_cancel_bridge(&state, Some(token.clone()), cancel.clone());
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(
+            !cancel.load(Ordering::SeqCst),
+            "N4：带 per-task token 时不得 OR 全局渲染取消标志"
+        );
+        token.store(true, Ordering::SeqCst);
+        let mut fired = false;
+        for _ in 0..40 {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            if cancel.load(Ordering::SeqCst) {
+                fired = true;
+                break;
+            }
+        }
+        assert!(fired, "Q4：per-task token 置位后必须桥接到共享 cancel，供预检/下载/队列状态读取");
+        h1.abort();
+
+        // 无 task token（旧调用）：全局标志作为兜底仍应触发。
+        let cancel2 = Arc::new(AtomicBool::new(false));
+        let h2 = spawn_cancel_bridge(&state, None, cancel2.clone());
+        let mut fired2 = false;
+        for _ in 0..40 {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            if cancel2.load(Ordering::SeqCst) {
+                fired2 = true;
+                break;
+            }
+        }
+        assert!(fired2, "无 task token 时全局取消标志应作为兜底触发下载取消");
+        h2.abort();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// O5：系统任务释放后，等待者应在远小于旧 200ms 空轮询周期的窗口内被唤醒。
+    #[tokio::test]
+    async fn o5_wait_for_task_release_wakes_on_release() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_queue_notify_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&root);
+        let state = crate::app_state::AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+        let blocker = state
+            .queue
+            .acquire_task("阻塞", crate::queue::SystemTaskKind::Download, &[crate::queue::ResourceKey::Models])
+            .expect("占用 models 锁");
+        let q = state.queue.clone();
+        let waiter = tokio::spawn(async move {
+            let started = std::time::Instant::now();
+            q.wait_for_task_release(std::time::Duration::from_secs(3)).await;
+            started.elapsed()
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let released_at = std::time::Instant::now();
+        state.queue.release_task(&blocker.id);
+        let elapsed = waiter.await.expect("等待任务不应 panic");
+        assert!(
+            elapsed < std::time::Duration::from_millis(150),
+            "release_task 应立即 notify 等待者（实际等待 {:?}）",
+            elapsed
+        );
+        let total_wait = released_at.elapsed();
+        assert!(total_wait < std::time::Duration::from_millis(250), "释放后总唤醒耗时过长：{:?}", total_wait);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// 回归核心：下载统一出口必须走 broadcast（emit 到前端），而不只是写历史。

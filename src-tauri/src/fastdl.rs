@@ -230,6 +230,23 @@ impl ResumeBitmap {
             if i + 1 == self.nchunks { last } else { self.chunk_size }
         }).sum()
     }
+
+    /// O7：续传起点字节数 = 已完成分片 + 已持久化的部分分片进度（不重复计已完成块），上限 total。
+    /// 此前只用 done_bytes()，导致带 partial 的续传进度条从 0 起跳、与真实已落盘字节不符。
+    pub fn resumed_bytes(&self) -> u64 {
+        let full = (self.nchunks.saturating_sub(1)) as u64 * self.chunk_size;
+        let last = self.total.saturating_sub(full);
+        let partial: u64 = self
+            .partial
+            .iter()
+            .filter(|(i, _)| !self.done.contains(i))
+            .map(|(&i, &have)| {
+                let cap = if i + 1 == self.nchunks { last } else { self.chunk_size };
+                have.min(cap)
+            })
+            .sum();
+        self.done_bytes().saturating_add(partial).min(self.total)
+    }
 }
 
 fn sanitize_meta(v: &str) -> String {
@@ -420,6 +437,9 @@ enum PassOutcome {
     Completed,
     Stalled,
     Failed,
+    /// O7：用户取消。与 Failed 区分，外层必须立即返回 Cancelled，
+    /// 不得打印「部分分片未完成…并发降为」或进入退避 sleep。
+    Cancelled,
 }
 
 /// 执行一轮并发 Range 下载（架构 §3.1 :192-377）。
@@ -698,9 +718,9 @@ async fn fetch_range_once(
     // 外层据此从断点续传（而不是整批重来或从头兜底）。
     reload_bitmap_sidecar(bitmap).await;
     let remaining = bitmap.nchunks.saturating_sub(bitmap.done.len());
-    on_progress(bitmap.done_bytes(), total);
+    on_progress(bitmap.resumed_bytes(), total);
     if cancel.load(Ordering::SeqCst) {
-        return Ok(PassOutcome::Failed);
+        return Ok(PassOutcome::Cancelled);
     }
     if remaining == 0 {
         return Ok(PassOutcome::Completed);
@@ -1016,7 +1036,7 @@ async fn fallback_resume_sequential(
         }
     }
     reload_bitmap_sidecar(bitmap).await;
-    on_progress(bitmap.done_bytes(), total);
+    on_progress(bitmap.resumed_bytes(), total);
     Ok(bitmap.done.len() == bitmap.nchunks)
 }
 
@@ -1111,7 +1131,8 @@ pub async fn download_model_file(
     let chunk_size = choose_chunk_size(probe.total, cfg.conns, cfg.chunk_mb_override);
     let mut bitmap = ResumeBitmap::load_or_init(&part_path, &bitmap_path, probe.total, chunk_size, &probe.etag)
         .map_err(|e| AppError::Download(format!("初始化续传位图失败: {}", e)))?;
-    let resumed = bitmap.done_bytes();
+    // O7：续传起点包含 partial 分片已落盘字节（此前仅 done 分片，进度起点偏低）。
+    let resumed = bitmap.resumed_bytes();
     let progress = Arc::new(AtomicU64::new(resumed));
     on_log(&format!(
         "  [FastDL] 启动 {} 并发 Range 分片 ({:.2} GB, 单片 {} MB, 共 {} 片, 续传 {} 片)",
@@ -1148,7 +1169,14 @@ pub async fn download_model_file(
                 last_outcome = PassOutcome::Completed;
                 break;
             }
+            Ok(PassOutcome::Cancelled) => {
+                // O7：取消立即返回，不打印降并发日志、不 sleep 退避。
+                return Err(AppError::Cancelled);
+            }
             Ok(PassOutcome::Stalled) => {
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(AppError::Cancelled);
+                }
                 last_outcome = PassOutcome::Stalled;
                 if round < cfg.max_restarts {
                     effective_conns = next_conns(effective_conns);
@@ -1161,6 +1189,9 @@ pub async fn download_model_file(
                 break;
             }
             Ok(PassOutcome::Failed) => {
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(AppError::Cancelled);
+                }
                 last_outcome = PassOutcome::Failed;
                 if round < cfg.max_restarts {
                     let reduced = next_conns(effective_conns);
@@ -1191,6 +1222,9 @@ pub async fn download_model_file(
     }
 
     if last_outcome != PassOutcome::Completed {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(AppError::Cancelled);
+        }
         on_log("  [FastDL] 并发分片未完成，同源单线程续传兜底（保留已完成分片）");
         // 先尝试按位图补缺片；仅当源站彻底不接受 Range 时才整文件重下。
         match fallback_resume_sequential(
@@ -1297,6 +1331,20 @@ mod tests {
         let bm = ResumeBitmap::load_or_init(&part, &bitmap, 1024, 512, "etagP").unwrap();
         assert_eq!(bm.partial.get(&0), Some(&300));
         assert!(!bm.partial.contains_key(&1), "满块 P 行应忽略");
+        assert_eq!(bm.done_bytes(), 0);
+
+        // O7：续传起点必须包含 partial 分片已落盘字节（且不超过 total）。
+        assert_eq!(bm.resumed_bytes(), 300, "resumed_bytes 应计入 partial 分片进度");
+        let mut bm_done = ResumeBitmap::load_or_init(&part, &bitmap, 1024, 512, "etagP").unwrap();
+        bm_done.append_done(0).unwrap();
+        assert_eq!(bm_done.done_bytes(), 512);
+        assert_eq!(bm_done.resumed_bytes(), 512, "已完成块不得与 partial 重复计数");
+        // 人工构造 partial 超过 total 的极端位图：resumed_bytes 必须封顶 total。
+        let mut capped = bm_done;
+        capped.done.clear();
+        capped.partial.insert(0, 500);
+        capped.partial.insert(1, 500);
+        assert!(capped.resumed_bytes() <= 1024, "resumed_bytes 不得超过 total");
         let _ = std::fs::remove_dir_all(&root);
     }
 

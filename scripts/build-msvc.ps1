@@ -43,6 +43,30 @@ $confJson = Get-Content $TauriConf -Raw | ConvertFrom-Json
 if ($confJson.version -ne $TelaVersion) {
     throw "版本四源不一致：tauri.conf.json.version=$($confJson.version)，TELA_VERSION.marker=$TelaVersion。请先对齐。"
 }
+# CSP guard: the frontend relies on inline onclick handlers and inline style attributes via 'unsafe-inline'.
+# Tauri hashes every JS asset and appends sha256 sources to script-src (style hashes to style-src),
+# which makes browsers ignore 'unsafe-inline'. Those directives must opt out of Tauri CSP modification.
+$securityConf = $confJson.app.security
+$cspText = [string]$securityConf.csp
+$cspDisabled = @($securityConf.dangerousDisableAssetCspModification)
+$cspDisabledAll = ($cspDisabled.Count -eq 1 -and $cspDisabled[0] -eq $true)
+foreach ($directive in @('script-src', 'style-src')) {
+    if (($cspText -match ($directive + "[^;]*'unsafe-inline'")) -and -not ($cspDisabledAll -or ($cspDisabled -contains $directive))) {
+        throw "CSP guard failed: $directive uses 'unsafe-inline' but dangerousDisableAssetCspModification does not disable Tauri asset hash injection for it; injected sha256 sources make unsafe-inline ignored and break inline handlers/styles."
+    }
+}
+
+# 四源断言源 2：src-tauri/Cargo.toml [package].version 必须与真源一致（Q10，README 已声明该校验）。
+$CargoToml = Join-Path $SrcTauri 'Cargo.toml'
+$cargoRaw = Get-Content $CargoToml -Raw
+$cargoPkgMatch = [regex]::Match($cargoRaw, '(?ms)^\[package\].*?^version\s*=\s*"([^"]+)"')
+if (-not $cargoPkgMatch.Success) {
+    throw "无法从 src-tauri/Cargo.toml 解析 [package].version（期望 $TelaVersion）。"
+}
+$CargoVersion = $cargoPkgMatch.Groups[1].Value
+if ($CargoVersion -ne $TelaVersion) {
+    throw "版本四源不一致：Cargo.toml.version=$CargoVersion，TELA_VERSION.marker=$TelaVersion。请先对齐。"
+}
 
 # build 时间戳年份两位（YYMMDDHHMM，10 位）。
 $BuildStamp = Get-Date -Format 'yyMMddHHmm'
@@ -68,7 +92,14 @@ if ($hostTriple -notmatch 'windows-msvc') {
 
 # 清除 GNU 构建的 [env] LIBRARY_PATH 干扰（MSVC linker 不需要）
 $env:LIBRARY_PATH = ''
-$env:CARGO_BUILD_JOBS = '1'
+# O2：默认使用多核并行（保留 1 核给系统/WebView2）；需要低内存时仍可预先设置 $env:CARGO_BUILD_JOBS='1' 覆盖。
+if (-not $env:CARGO_BUILD_JOBS -or -not $env:CARGO_BUILD_JOBS.Trim()) {
+    $defaultJobs = [Math]::Max(1, [Environment]::ProcessorCount - 1)
+    $env:CARGO_BUILD_JOBS = "$defaultJobs"
+    Write-Host "CARGO_BUILD_JOBS 未设置，默认并行度 $defaultJobs（可用环境变量覆盖，例如 =1）" -ForegroundColor DarkGray
+} else {
+    Write-Host "CARGO_BUILD_JOBS=$($env:CARGO_BUILD_JOBS)（沿用调用方设置）" -ForegroundColor DarkGray
+}
 
 # P1-5：生成生产 staging（studio/dist-prod，剔除 locales/ 字典副本）。
 # 生产 exe 只走后端 /api/i18n/{locale}（build.rs brotli 压缩内嵌），不再内嵌 frontendDist 字典明文。

@@ -6,7 +6,7 @@ use crate::app_state::AppState;
 use crate::config::Config;
 use crate::errors::{AppError, AppResult};
 use crate::paths::AppPaths;
-use crate::process::{decode_utf8_or_gbk, find_tool, run_capture};
+use crate::process::{decode_utf8_or_gbk, find_tool, run_capture, run_capture_cancellable};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
@@ -98,15 +98,60 @@ const MAX_FFMPEG_ZIP_ENTRIES: usize = 20_000;
 const WINGET_CMD: &str = "winget install --id Gyan.FFmpeg.Essentials -e --accept-source-agreements --accept-package-agreements";
 const WINGET_FALLBACK_CMD: &str = "winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements";
 
-/// 取消检查：per-task token 优先；无 id 时只查全局标志（兼容旧调用）。
-/// 全局标志仅服务渲染任务，系统任务并行时互不误停。
-fn is_cancelled(state: &AppState, task_id: Option<&str>) -> bool {
-    if let Some(id) = task_id {
-        if state.is_task_cancelled(id) || state.queue.is_task_cancelled(id) {
+/// 取消检查（N4 修复）：
+/// - `extra`（调用方外部取消源，如模型下载任务 token）任一置位即视为取消；
+/// - 带 task_id 的任务**只看自身 per-task token**，不再 OR 渲染全局 cancel_flag（系统任务互不误停）；
+/// - 无 task_id 时才查全局标志（兼容旧调用/渲染任务）。
+fn is_cancelled(
+    state: &AppState,
+    task_id: Option<&str>,
+    extra: Option<&std::sync::atomic::AtomicBool>,
+) -> bool {
+    if let Some(flag) = extra {
+        if flag.load(std::sync::atomic::Ordering::SeqCst) {
             return true;
         }
     }
+    if let Some(id) = task_id {
+        return state.is_task_cancelled(id) || state.queue.is_task_cancelled(id);
+    }
     state.cancel_flag.lock().map(|g| *g).unwrap_or(false) || state.queue.cancel_flag()
+}
+
+/// 把“任务 token / 外部 token”桥接为可被阻塞线程（winget/哈希/解压）读取的取消标志。
+/// 100ms 轮询；Drop 时中止后台任务（所有提前返回路径都会自动清理）。
+struct CancelTicker {
+    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl CancelTicker {
+    fn spawn(
+        state: &AppState,
+        task_id: Option<&str>,
+        extra: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Self {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let st = state.clone();
+        let tid = task_id.map(|s| s.to_string());
+        let target = flag.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                if is_cancelled(&st, tid.as_deref(), extra.as_deref()) {
+                    target.store(true, std::sync::atomic::Ordering::SeqCst);
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        });
+        CancelTicker { flag, task }
+    }
+}
+
+impl Drop for CancelTicker {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 fn push_line(state: &AppState, text: &str) {
@@ -313,6 +358,15 @@ pub fn restore_ffmpeg_path_from_config(paths: &AppPaths, cfg: &Config) -> bool {
 
 /// POST /api/fix-ffmpeg（AC-C1~C5）。
 pub async fn fix_ffmpeg(state: &AppState, force: bool) -> AppResult<Value> {
+    fix_ffmpeg_cancellable(state, force, None).await
+}
+
+/// 可被外部取消源（如模型下载预检）中断的 FFmpeg 修复入口（N1）。
+pub async fn fix_ffmpeg_cancellable(
+    state: &AppState,
+    force: bool,
+    extra_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> AppResult<Value> {
     let cfg = state.config_snapshot();
     // Bug I / T05：FFmpeg 只写 ffmpeg/ 与 PATH，可与下载模型（models/）并行。
     let handle = state.queue.acquire_task(
@@ -321,8 +375,12 @@ pub async fn fix_ffmpeg(state: &AppState, force: bool) -> AppResult<Value> {
         &[crate::queue::ResourceKey::Bin],
     )?;
     state.register_cancel_token(&handle.id, handle.cancel_token.clone());
-    let result = fix_ffmpeg_inner(state, force, cfg.ffmpeg_skip_path, Some(&handle.id)).await;
-    let cancelled = state.is_task_cancelled(&handle.id);
+    let result = fix_ffmpeg_inner(state, force, cfg.ffmpeg_skip_path, Some(&handle.id), extra_cancel.clone()).await;
+    let cancelled = state.is_task_cancelled(&handle.id)
+        || extra_cancel
+            .as_ref()
+            .map(|f| f.load(std::sync::atomic::Ordering::SeqCst))
+            .unwrap_or(false);
     state.unregister_cancel_token(&handle.id);
     state.queue.release_task(&handle.id);
     crate::task::wake_worker_after_system_task(state);
@@ -337,6 +395,7 @@ async fn fix_ffmpeg_inner(
     force: bool,
     skip_path: bool,
     task_id: Option<&str>,
+    extra_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> AppResult<Value> {
     push_line(state, "探测本机 FFmpeg…");
     let caps = probe_ffmpeg_caps(state);
@@ -355,9 +414,10 @@ async fn fix_ffmpeg_inner(
         }
         return Ok(out.to_json());
     }
-    if is_cancelled(state, task_id) {
+    if is_cancelled(state, task_id, extra_cancel.as_deref()) {
         return Err(AppError::Cancelled);
     }
+    let ticker = CancelTicker::spawn(state, task_id, extra_cancel.clone());
 
     // 强制更新（force=true）不再复用已有版本：下载流程会先写 .new 并通过 libx264 校验，
     // 成功后再原子替换 ffmpeg/ 下的组件，失败时保留原文件，确保更新真正落到本地 ffmpeg/ 目录。
@@ -379,7 +439,7 @@ async fn fix_ffmpeg_inner(
     let ranked = rank_ffmpeg_sources(&probe_client, FFMPEG_SOURCES).await;
     let mut last_error = String::new();
     for (attempt, idx) in ranked.iter().enumerate() {
-        if is_cancelled(state, task_id) {
+        if is_cancelled(state, task_id, Some(&ticker.flag)) {
             return Err(AppError::Cancelled);
         }
         let src = &FFMPEG_SOURCES[*idx];
@@ -392,7 +452,7 @@ async fn fix_ffmpeg_inner(
                 src.label
             ),
         );
-        match download_and_install(state, &checksum_client, src, task_id).await {
+        match download_and_install(state, &checksum_client, src, task_id, &ticker.flag).await {
             Ok(mut installed) => {
                 let bin_dir = ffmpeg_bin_dir_for_caps(state, &installed);
                 let path_added = calibrate_ffmpeg_path(state, &bin_dir, skip_path)?;
@@ -400,6 +460,7 @@ async fn fix_ffmpeg_inner(
                 push_line(state, "FFmpeg 安装完成并通过 SHA-256 / libx264 校验。");
                 return Ok(installed.to_json());
             }
+            Err(AppError::Cancelled) => return Err(AppError::Cancelled),
             Err(e) => {
                 last_error = e.detail();
                 push_line(state, &format!("源 {}（{}）失败：{}", attempt + 1, src.label, last_error));
@@ -407,19 +468,41 @@ async fn fix_ffmpeg_inner(
         }
     }
 
+    if is_cancelled(state, task_id, Some(&ticker.flag)) {
+        return Err(AppError::Cancelled);
+    }
     // 兜底 winget：先装 Essentials（体积小、含 libx264），再试完整包。
+    // N1：winget 在 spawn_blocking 中执行，并用可取消的 run_capture_cancellable 轮询取消标志，
+    // 避免长时间阻塞 Tokio worker 且用户无法取消。
     push_line(state, "全部下载源均失败，尝试 winget 安装…");
     let winget = find_tool("winget").unwrap_or_else(|| "winget".to_string());
     let mut winget_ok = false;
     for cmd in [WINGET_CMD, WINGET_FALLBACK_CMD] {
+        if is_cancelled(state, task_id, Some(&ticker.flag)) {
+            return Err(AppError::Cancelled);
+        }
         let parts: Vec<String> = cmd.split_whitespace().map(|s| s.to_string()).collect();
-        if parts.len() > 1
-            && run_capture(&winget, &parts[1..], &HashMap::new())
-                .map(|(c, _, _)| c == 0)
-                .unwrap_or(false)
-        {
-            winget_ok = true;
-            break;
+        if parts.len() <= 1 {
+            continue;
+        }
+        let winget_c = winget.clone();
+        let args: Vec<String> = parts[1..].to_vec();
+        let flag_c = ticker.flag.clone();
+        let joined = tokio::task::spawn_blocking(move || {
+            run_capture_cancellable(&winget_c, &args, &HashMap::new(), Some(flag_c.as_ref()))
+        })
+        .await;
+        match joined {
+            Ok(Ok((0, _, _))) => {
+                winget_ok = true;
+                break;
+            }
+            Ok(Err(AppError::Cancelled)) => return Err(AppError::Cancelled),
+            _ => {
+                if is_cancelled(state, task_id, Some(&ticker.flag)) {
+                    return Err(AppError::Cancelled);
+                }
+            }
         }
     }
     if winget_ok {
@@ -560,8 +643,8 @@ async fn download_and_install(
     checksum_client: &reqwest::Client,
     src: &FfmpegSource,
     task_id: Option<&str>,
+    cancel_flag: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> AppResult<FfmpegCaps> {
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
     let dir = &state.paths.ffmpeg_dir;
     fs::create_dir_all(dir)?;
@@ -569,22 +652,6 @@ async fn download_and_install(
     if zip_path.exists() {
         let _ = fs::remove_file(&zip_path);
     }
-
-    let cancel_flag = Arc::new(AtomicBool::new(false));
-    let ticker = {
-        let tick_state = state.clone();
-        let tick_task = task_id.map(|s| s.to_string());
-        let tick_flag = cancel_flag.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                if is_cancelled(&tick_state, tick_task.as_deref()) {
-                    tick_flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                    break;
-                }
-            }
-        })
-    };
 
     let log_state = state;
     let on_log = move |line: &str| {
@@ -630,13 +697,14 @@ async fn download_and_install(
         "",
         &zip_path,
         &dl_cfg,
-        &cancel_flag,
+        cancel_flag,
         &on_log,
         &on_progress,
     )
     .await;
-    ticker.abort();
-    if is_cancelled(state, task_id) || matches!(dl_result, Err(AppError::Cancelled)) {
+    if is_cancelled(state, task_id, Some(cancel_flag.as_ref()))
+        || matches!(dl_result, Err(AppError::Cancelled))
+    {
         let _ = fs::remove_file(&zip_path);
         return Err(AppError::Cancelled);
     }
@@ -658,6 +726,10 @@ async fn download_and_install(
         )));
     }
 
+    if is_cancelled(state, task_id, Some(cancel_flag.as_ref())) {
+        let _ = fs::remove_file(&zip_path);
+        return Err(AppError::Cancelled);
+    }
     // 完整性校验：反代下载的包也必须与官方 checksums.sha256 一致。
     push_line(state, "校验 FFmpeg 安装包 SHA-256…");
     let expected = match fetch_expected_sha256(checksum_client, src).await {
@@ -667,94 +739,142 @@ async fn download_and_install(
             return Err(e);
         }
     };
-    let actual = match crate::fsutil::sha256_file_hex(&zip_path) {
-        Ok(h) => h,
-        Err(e) => {
-            let _ = fs::remove_file(&zip_path);
+    // N1：SHA-256 哈希 + zip 流式解压统一放到 spawn_blocking，不阻塞 Tokio worker；
+    // 解压循环每个条目检查取消标志，错误/取消时清理所有 .new 与 zip。
+    let zip_path_c = zip_path.clone();
+    let dir_c = dir.clone();
+    let expected_c = expected.clone();
+    let flag_c = cancel_flag.clone();
+    let staged_res = tokio::task::spawn_blocking(move || -> AppResult<Vec<(String, PathBuf)>> {
+        use std::sync::atomic::Ordering as AOrd;
+        let cleanup = |created: &[PathBuf], zip: &Path| {
+            for p in created {
+                let _ = fs::remove_file(p);
+            }
+            let _ = fs::remove_file(zip);
+        };
+        if flag_c.load(AOrd::SeqCst) {
+            return Err(AppError::Cancelled);
+        }
+        let actual = match crate::fsutil::sha256_file_hex(&zip_path_c) {
+            Ok(h) => h,
+            Err(e) => {
+                let _ = fs::remove_file(&zip_path_c);
+                return Err(e);
+            }
+        };
+        if !actual.eq_ignore_ascii_case(&expected_c) {
+            let _ = fs::remove_file(&zip_path_c);
+            return Err(AppError::Download(format!(
+                "SHA-256 校验失败（期望 {}…，实际 {}…），已删除损坏包",
+                &expected_c[..12.min(expected_c.len())],
+                &actual[..12.min(actual.len())]
+            )));
+        }
+        if flag_c.load(AOrd::SeqCst) {
+            let _ = fs::remove_file(&zip_path_c);
+            return Err(AppError::Cancelled);
+        }
+        // 流式解压（File 作为 Read，不再整包进内存）+ 条目/大小/软链接限制。
+        let zip_file = match fs::File::open(&zip_path_c) {
+            Ok(f) => f,
+            Err(e) => {
+                let _ = fs::remove_file(&zip_path_c);
+                return Err(AppError::Download(format!("打开安装包失败: {}", e)));
+            }
+        };
+        let mut archive = match zip::ZipArchive::new(zip_file) {
+            Ok(a) => a,
+            Err(e) => {
+                let _ = fs::remove_file(&zip_path_c);
+                return Err(AppError::Download(format!("zip 解析失败: {}", e)));
+            }
+        };
+        if archive.len() > MAX_FFMPEG_ZIP_ENTRIES {
+            let _ = fs::remove_file(&zip_path_c);
+            return Err(AppError::Download(format!(
+                "zip 条目过多（{} > {}）",
+                archive.len(),
+                MAX_FFMPEG_ZIP_ENTRIES
+            )));
+        }
+        let wanted = ["ffmpeg.exe", "ffprobe.exe", "ffplay.exe"];
+        let mut created: Vec<PathBuf> = Vec::new();
+        let mut declared_total = 0u64;
+        let mut staged: Vec<(String, PathBuf)> = Vec::new();
+        let inner: AppResult<()> = (|| {
+            for i in 0..archive.len() {
+                if flag_c.load(AOrd::SeqCst) {
+                    return Err(AppError::Cancelled);
+                }
+                let mut entry = archive
+                    .by_index(i)
+                    .map_err(|e| AppError::Download(format!("zip 条目错误: {}", e)))?;
+                let declared = entry.size();
+                declared_total = declared_total.saturating_add(declared);
+                if declared_total > MAX_FFMPEG_UNPACKED_BYTES {
+                    return Err(AppError::Download("zip 解压后总大小超过 1GB 限制".to_string()));
+                }
+                let raw = entry.name().to_string();
+                let name = raw.replace('\\', "/");
+                let base = name.rsplit('/').next().unwrap_or("");
+                let base_lower = base.to_ascii_lowercase();
+                if !wanted.contains(&base_lower.as_str()) {
+                    continue;
+                }
+                // zip-slip 防护：拒绝绝对路径 / 盘符 / .. / 软链接。
+                let rel_path = Path::new(&name);
+                if rel_path.is_absolute()
+                    || rel_path
+                        .components()
+                        .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_) | Component::RootDir))
+                {
+                    return Err(AppError::invalid("zip 含路径穿越条目"));
+                }
+                if let Some(mode) = entry.unix_mode() {
+                    if (mode & 0o170000) == 0o120000 {
+                        return Err(AppError::invalid("zip 含符号链接条目"));
+                    }
+                }
+                if staged.iter().any(|(n, _)| n == &base_lower) {
+                    return Err(AppError::invalid(format!("zip 含重复条目 {}", base)));
+                }
+                let new_path = dir_c.join(format!("{}.new", base_lower));
+                created.push(new_path.clone());
+                {
+                    let mut out = fs::File::create(&new_path)?;
+                    let mut limited = (&mut entry).take(declared.saturating_add(1));
+                    let copied = std::io::copy(&mut limited, &mut out)?;
+                    if copied > declared || copied > MAX_FFMPEG_UNPACKED_BYTES {
+                        return Err(AppError::Download(format!("zip 条目 {} 解压大小异常", base)));
+                    }
+                    out.sync_all()?;
+                }
+                staged.push((base_lower, new_path));
+            }
+            Ok(())
+        })();
+        if let Err(e) = inner {
+            cleanup(&created, &zip_path_c);
             return Err(e);
         }
+        let _ = fs::remove_file(&zip_path_c);
+        Ok(staged)
+    })
+    .await;
+    let staged = match staged_res {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return Err(e),
+        Err(e) => return Err(AppError::Download(format!("解压任务失败: {}", e))),
     };
-    if !actual.eq_ignore_ascii_case(&expected) {
-        let _ = fs::remove_file(&zip_path);
-        return Err(AppError::Download(format!(
-            "SHA-256 校验失败（期望 {}…，实际 {}…），已删除损坏包",
-            &expected[..12.min(expected.len())],
-            &actual[..12.min(actual.len())]
-        )));
-    }
-
-    // 流式解压（File 作为 Read，不再整包进内存）+ 条目/大小/软链接限制。
-    let zip_file = fs::File::open(&zip_path)
-        .map_err(|e| AppError::Download(format!("打开安装包失败: {}", e)))?;
-    let mut archive = zip::ZipArchive::new(zip_file)
-        .map_err(|e| AppError::Download(format!("zip 解析失败: {}", e)))?;
-    if archive.len() > MAX_FFMPEG_ZIP_ENTRIES {
-        let _ = fs::remove_file(&zip_path);
-        return Err(AppError::Download(format!(
-            "zip 条目过多（{} > {}）",
-            archive.len(),
-            MAX_FFMPEG_ZIP_ENTRIES
-        )));
-    }
-    let wanted = ["ffmpeg.exe", "ffprobe.exe", "ffplay.exe"];
-    let mut guard = StagedFiles { paths: Vec::new(), dispose: true };
-    let mut declared_total = 0u64;
-    let mut staged: Vec<(String, PathBuf)> = Vec::new();
-    let extract_result: AppResult<()> = (|| {
-        for i in 0..archive.len() {
-            let mut entry = archive
-                .by_index(i)
-                .map_err(|e| AppError::Download(format!("zip 条目错误: {}", e)))?;
-            let declared = entry.size();
-            declared_total = declared_total.saturating_add(declared);
-            if declared_total > MAX_FFMPEG_UNPACKED_BYTES {
-                return Err(AppError::Download("zip 解压后总大小超过 1GB 限制".to_string()));
-            }
-            let raw = entry.name().to_string();
-            let name = raw.replace('\\', "/");
-            let base = name.rsplit('/').next().unwrap_or("");
-            let base_lower = base.to_ascii_lowercase();
-            if !wanted.contains(&base_lower.as_str()) {
-                continue;
-            }
-            // zip-slip 防护：拒绝绝对路径 / 盘符 / .. / 软链接。
-            let rel_path = Path::new(&name);
-            if rel_path.is_absolute()
-                || rel_path
-                    .components()
-                    .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_) | Component::RootDir))
-            {
-                return Err(AppError::invalid("zip 含路径穿越条目"));
-            }
-            if let Some(mode) = entry.unix_mode() {
-                if (mode & 0o170000) == 0o120000 {
-                    return Err(AppError::invalid("zip 含符号链接条目"));
-                }
-            }
-            if staged.iter().any(|(n, _)| n == &base_lower) {
-                return Err(AppError::invalid(format!("zip 含重复条目 {}", base)));
-            }
-            let new_path = dir.join(format!("{}.new", base_lower));
-            guard.paths.push(new_path.clone());
-            {
-                let mut out = fs::File::create(&new_path)?;
-                let mut limited = (&mut entry).take(declared.saturating_add(1));
-                let copied = std::io::copy(&mut limited, &mut out)?;
-                if copied > declared || copied > MAX_FFMPEG_UNPACKED_BYTES {
-                    return Err(AppError::Download(format!("zip 条目 {} 解压大小异常", base)));
-                }
-                out.sync_all()?;
-            }
-            staged.push((base_lower, new_path));
-        }
-        Ok(())
-    })();
-    if let Err(e) = extract_result {
+    let mut guard = StagedFiles {
+        paths: staged.iter().map(|(_, p)| p.clone()).collect(),
+        dispose: true,
+    };
+    if is_cancelled(state, task_id, Some(cancel_flag.as_ref())) {
         drop(guard);
-        let _ = fs::remove_file(&zip_path);
-        return Err(e);
+        return Err(AppError::Cancelled);
     }
-    let _ = fs::remove_file(&zip_path);
     if staged.is_empty() {
         return Err(AppError::Download(
             "zip 中未找到 ffmpeg/ffprobe/ffplay 可执行文件（可能下载到了错误页面）".to_string(),
@@ -906,6 +1026,14 @@ fn localize_ffmpeg_components(state: &AppState, caps: &mut FfmpegCaps) {
 
 /// 域 C：cuBLAS 运行库（缺失 DLL → pip 安装 → 复制 DLL → 复检）。
 pub async fn fix_cublas(state: &AppState) -> AppResult<Value> {
+    fix_cublas_cancellable(state, None).await
+}
+
+/// 可被外部取消源（如模型下载预检）中断的 cuBLAS 修复入口（N1）。
+pub async fn fix_cublas_cancellable(
+    state: &AppState,
+    extra_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> AppResult<Value> {
     // 与 FFmpeg 修复共用 Bin 资源锁；cuBLAS DLL 落位到 tela/bin/，互斥由资源锁保证；与下载模型可并行。
     let handle = state.queue.acquire_task(
         "修复 cuBLAS",
@@ -913,8 +1041,12 @@ pub async fn fix_cublas(state: &AppState) -> AppResult<Value> {
         &[crate::queue::ResourceKey::Bin],
     )?;
     state.register_cancel_token(&handle.id, handle.cancel_token.clone());
-    let result = fix_cublas_inner(state, Some(&handle.id)).await;
-    let cancelled = state.is_task_cancelled(&handle.id);
+    let result = fix_cublas_inner(state, Some(&handle.id), extra_cancel.clone()).await;
+    let cancelled = state.is_task_cancelled(&handle.id)
+        || extra_cancel
+            .as_ref()
+            .map(|f| f.load(std::sync::atomic::Ordering::SeqCst))
+            .unwrap_or(false);
     state.unregister_cancel_token(&handle.id);
     state.queue.release_task(&handle.id);
     crate::task::wake_worker_after_system_task(state);
@@ -937,7 +1069,12 @@ fn missing_cuda_dlls(state: &AppState) -> Vec<String> {
     missing
 }
 
-async fn fix_cublas_inner(state: &AppState, task_id: Option<&str>) -> AppResult<Value> {
+async fn fix_cublas_inner(
+    state: &AppState,
+    task_id: Option<&str>,
+    extra_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> AppResult<Value> {
+    let ticker = CancelTicker::spawn(state, task_id, extra_cancel);
     let missing = missing_cuda_dlls(state);
     if missing.is_empty() {
         return Ok(json!({"ok": true, "installed": [], "detail": "CUDA/cuBLAS 运行库已就绪"}));
@@ -960,7 +1097,7 @@ async fn fix_cublas_inner(state: &AppState, task_id: Option<&str>) -> AppResult<
     let mut last_err = String::new();
     'outer: for pkg in packages {
         for mirror in mirrors {
-            if is_cancelled(state, task_id) {
+            if is_cancelled(state, task_id, Some(&ticker.flag)) {
                 return Err(AppError::Cancelled);
             }
             let args = vec![
@@ -969,17 +1106,25 @@ async fn fix_cublas_inner(state: &AppState, task_id: Option<&str>) -> AppResult<
                 "--disable-pip-version-check".to_string(), pkg.to_string(),
             ];
             let py = python.clone();
-            let res = tokio::task::spawn_blocking(move || run_capture(&py, &args, &HashMap::new())).await;
+            let flag_c = ticker.flag.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                run_capture_cancellable(&py, &args, &HashMap::new(), Some(flag_c.as_ref()))
+            })
+            .await;
             match res {
                 Ok(Ok((code, _, _))) if code == 0 => {
                     installed_pkgs.push(pkg.to_string());
                     continue 'outer;
                 }
+                Ok(Err(AppError::Cancelled)) => return Err(AppError::Cancelled),
                 Ok(Ok((_, _, stderr))) => last_err = decode_utf8_or_gbk(stderr.as_bytes()),
                 Ok(Err(e)) => last_err = e.detail(),
                 Err(e) => last_err = e.to_string(),
             }
         }
+    }
+    if is_cancelled(state, task_id, Some(&ticker.flag)) {
+        return Err(AppError::Cancelled);
     }
     if installed_pkgs.is_empty() {
         return Err(AppError::env_dep_missing(
@@ -989,7 +1134,17 @@ async fn fix_cublas_inner(state: &AppState, task_id: Option<&str>) -> AppResult<
     }
 
     // 从 site-packages 复制 DLL 到 tela/bin/（与 tela.exe 同目录，尽力而为，失败给明确路径）。
-    let copied = copy_cuda_dlls_to_bin(state);
+    // N1：python 探测与 DLL 拷贝放入 spawn_blocking，避免同步 run_capture/文件拷贝阻塞 async 线程。
+    let copy_state = state.clone();
+    let copy_flag = ticker.flag.clone();
+    let copied = tokio::task::spawn_blocking(move || {
+        copy_cuda_dlls_to_bin(&copy_state, Some(copy_flag.as_ref()))
+    })
+    .await
+    .unwrap_or_default();
+    if is_cancelled(state, task_id, Some(&ticker.flag)) {
+        return Err(AppError::Cancelled);
+    }
     let remaining = missing_cuda_dlls(state);
     if !remaining.is_empty() {
         return Err(AppError::env_dep_missing(
@@ -1006,8 +1161,12 @@ async fn fix_cublas_inner(state: &AppState, task_id: Option<&str>) -> AppResult<
 }
 
 /// 尽力从 Python site-packages 的 nvidia/*/bin/ 复制 CUDA DLL 到 tela/bin/（tela.exe 同目录）。
-fn copy_cuda_dlls_to_bin(state: &AppState) -> Vec<String> {
+fn copy_cuda_dlls_to_bin(state: &AppState, cancel: Option<&std::sync::atomic::AtomicBool>) -> Vec<String> {
     let mut copied = Vec::new();
+    let is_cancelled_now = || cancel.map(|f| f.load(std::sync::atomic::Ordering::SeqCst)).unwrap_or(false);
+    if is_cancelled_now() {
+        return copied;
+    }
     let python = match find_tool("python").or_else(|| find_tool("py")) {
         Some(p) => p,
         None => return copied,
@@ -1016,11 +1175,11 @@ fn copy_cuda_dlls_to_bin(state: &AppState) -> Vec<String> {
         "-c".to_string(),
         "import sysconfig;print(sysconfig.get_paths()['purelib'])".to_string(),
     ];
-    let purelib = run_capture(&python, &args, &HashMap::new())
+    let purelib = run_capture_cancellable(&python, &args, &HashMap::new(), cancel)
         .ok()
         .map(|(_, out, _)| PathBuf::from(out.trim().to_string()))
         .unwrap_or_default();
-    if purelib.as_os_str().is_empty() || !purelib.is_dir() {
+    if is_cancelled_now() || purelib.as_os_str().is_empty() || !purelib.is_dir() {
         return copied;
     }
     let nvidia_root = purelib.join("nvidia");
@@ -1030,6 +1189,9 @@ fn copy_cuda_dlls_to_bin(state: &AppState) -> Vec<String> {
     };
     let _ = fs::create_dir_all(&state.paths.tela_bin_dir);
     for entry in entries.flatten() {
+        if is_cancelled_now() {
+            return copied;
+        }
         let bin_dir = entry.path().join("bin");
         if !bin_dir.is_dir() {
             continue;
@@ -1068,12 +1230,12 @@ pub async fn fix_all_env(state: &AppState) -> AppResult<Value> {
     state.register_cancel_token(&handle.id, handle.cancel_token.clone());
     let task_id = handle.id.clone();
 
-    let cublas = match fix_cublas_inner(state, Some(&task_id)).await {
+    let cublas = match fix_cublas_inner(state, Some(&task_id), None).await {
         Ok(v) => v,
         Err(e) => json!({"ok": false, "detail": e.detail()}),
     };
     let cfg = state.config_snapshot();
-    let ffmpeg = match fix_ffmpeg_inner(state, false, cfg.ffmpeg_skip_path, Some(&task_id)).await {
+    let ffmpeg = match fix_ffmpeg_inner(state, false, cfg.ffmpeg_skip_path, Some(&task_id), None).await {
         Ok(v) => v,
         Err(e) => json!({"ok": false, "detail": e.detail()}),
     };
@@ -1399,6 +1561,33 @@ mod tests {
         let _ = fs::create_dir_all(&root);
         let state = AppState::new(crate::paths::AppPaths::from_root(root.clone()));
         let _missing = missing_cuda_dlls(&state);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn n4_is_cancelled_with_task_id_ignores_global_render_flag() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_envfix_cancel_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let state = AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+        *state.cancel_flag.lock().unwrap() = true;
+        state.queue.set_cancel_flag(true);
+        // 带 task_id：全局渲染取消标志不得误停系统任务。
+        assert!(!is_cancelled(&state, Some("sys-task-1"), None), "带 task_id 时必须忽略全局取消标志");
+        // 无 task_id：保留旧行为（兼容全局取消入口）。
+        assert!(is_cancelled(&state, None, None), "无 task_id 时全局标志仍生效");
+        // 外部取消源（如下载任务取消）对带 task_id 的系统修复仍然有效。
+        let extra = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        assert!(is_cancelled(&state, Some("sys-task-1"), Some(extra.as_ref())));
+        // 清理全局标志后，带 task_id 且无取消源应返回 false。
+        *state.cancel_flag.lock().unwrap() = false;
+        state.queue.set_cancel_flag(false);
+        assert!(!is_cancelled(&state, Some("sys-task-1"), None));
         let _ = fs::remove_dir_all(&root);
     }
 

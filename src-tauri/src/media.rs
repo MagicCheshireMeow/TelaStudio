@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use regex::Regex;
 
 /// 串行化 `_upload_index.json` 的读-改-写，避免并发上传丢索引。
-static UPLOAD_INDEX_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static UPLOAD_INDEX_LOCK: Mutex<()> = Mutex::new(());
 
 /// 临时上传文件守卫：未成功落位时自动清理。
 struct TempUploadGuard {

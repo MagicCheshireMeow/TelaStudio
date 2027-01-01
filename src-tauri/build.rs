@@ -13,8 +13,10 @@ use std::path::PathBuf;
 
 fn main() {
     if let Err(err) = compress_locales() {
-        // 压缩失败不阻断构建：i18n.rs 有 builtin_messages 兜底，且旧路径仍可回退。
-        println!("cargo:warning=i18n brotli 预压缩失败，将依赖运行时兜底: {}", err);
+        // 事实描述（Q10）：i18n.rs 通过 include_bytes! 在编译期内嵌 OUT_DIR/i18n_br/zh-CN.json.br；
+        // 该文件缺失/生成失败会直接导致编译错误（builtin_messages 仅是运行时解压失败后的兜底，
+        // 不能替代缺失的内嵌字节）。这里给出明确根因后中止构建，避免出现晦涩的 include_bytes 报错。
+        panic!("i18n zh-CN brotli 预压缩失败，无法生成 i18n.rs include_bytes! 所需文件: {err}");
     }
     inject_windows_file_version();
     tauri_build::build()

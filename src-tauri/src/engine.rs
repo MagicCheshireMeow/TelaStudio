@@ -606,6 +606,58 @@ pub fn engine_exit_error(code: i32, stderr_tail: &str) -> AppError {
 }
 
 /// 执行引擎命令并等待（Job Object 取消 + GBK 兜底）。
+/// 按完整行读取子进程管道，再按整行做 UTF-8/GBK 解码。
+/// 修复 8KB 分块直接解码可能把跨块 UTF-8 多字节字符切坏、或拆散长行的问题；
+/// 对始终无换行的超长输出以 64KB 为上限刷新，避免无限攒内存。
+fn read_lines_streaming<R: std::io::Read>(mut reader: R, mut emit: impl FnMut(&str)) {
+    let mut buf = [0u8; 8192];
+    let mut pending: Vec<u8> = Vec::new();
+    let mut skip_leading_lf = false;
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        pending.extend_from_slice(&buf[..n]);
+        if skip_leading_lf && !pending.is_empty() {
+            if pending[0] == b'\n' {
+                pending.remove(0);
+            }
+            skip_leading_lf = false;
+        }
+        loop {
+            let Some(pos) = pending.iter().position(|b| *b == b'\n' || *b == b'\r') else { break };
+            let mut line = pending[..pos].to_vec();
+            let mut skip = pos + 1;
+            let delim_is_cr = pending[pos] == b'\r';
+            if delim_is_cr && pending.get(skip) == Some(&b'\n') {
+                skip += 1;
+            }
+            pending.drain(..skip);
+            if delim_is_cr && pending.is_empty() {
+                // CRLF 恰好跨 read 边界：下一块开头的 LF 属于本行终止符，不是新的空行。
+                skip_leading_lf = true;
+            }
+            while line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            let text = crate::process::decode_utf8_or_gbk(&line);
+            emit(&text);
+        }
+        if pending.len() >= 64 * 1024 {
+            let text = crate::process::decode_utf8_or_gbk(&pending);
+            pending.clear();
+            emit(&text);
+        }
+    }
+    if !pending.is_empty() {
+        let text = crate::process::decode_utf8_or_gbk(&pending);
+        for line in text.lines() {
+            emit(line);
+        }
+    }
+}
+
 fn run_engine_cmd(
     state: &crate::app_state::AppState,
     argv: &[String],
@@ -624,61 +676,45 @@ fn run_engine_cmd(
     if let Some(out) = stdout {
         let events = state.events.clone();
         readers.push(std::thread::spawn(move || {
-            use std::io::Read;
-            let mut reader = out;
-            let mut buf = vec![0u8; 8192];
-            loop {
-                let n = match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => n,
-                };
-                let text = crate::process::decode_utf8_or_gbk(&buf[..n]);
-                for line in text.lines() {
-                    if !line.trim().is_empty() {
-                        events.broadcast(crate::events::LogEvent::line(line.to_string()));
-                    }
+            read_lines_streaming(out, |line| {
+                if !line.trim().is_empty() {
+                    events.broadcast(crate::events::LogEvent::line(line.to_string()));
                 }
-            }
+            });
         }));
     }
     if let Some(err) = stderr {
         let events = state.events.clone();
         let tail_err = tail.clone();
         readers.push(std::thread::spawn(move || {
-            use std::io::Read;
-            let mut reader = err;
-            let mut buf = vec![0u8; 8192];
-            loop {
-                let n = match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => n,
-                };
-                let text = crate::process::decode_utf8_or_gbk(&buf[..n]);
-                for line in text.lines() {
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    events.broadcast(crate::events::LogEvent::line(format!("[stderr] {}", line)));
-                    if let Ok(mut guard) = tail_err.lock() {
-                        guard.push(line.to_string());
-                        if guard.len() > 40 {
-                            let drop_n = guard.len() - 40;
-                            guard.drain(0..drop_n);
-                        }
+            read_lines_streaming(err, |line| {
+                if line.trim().is_empty() {
+                    return;
+                }
+                events.broadcast(crate::events::LogEvent::line(format!("[stderr] {}", line)));
+                if let Ok(mut guard) = tail_err.lock() {
+                    guard.push(line.to_string());
+                    if guard.len() > 40 {
+                        let drop_n = guard.len() - 40;
+                        guard.drain(0..drop_n);
                     }
                 }
-            }
+            });
         }));
     }
-    let cancel = state.cancel_flag.clone();
     let token = cancel_token;
     let code = loop {
-        // Q7：per-task token 优先；全局标志保留给渲染任务的旧取消入口。
-        let task_cancelled = token
-            .as_ref()
-            .map(|t| t.load(Ordering::SeqCst))
-            .unwrap_or(false);
-        if task_cancelled || cancel.lock().map(|g| *g).unwrap_or(false) {
+        // N4：带 per-task token 时只看自身 token，不再 OR 渲染全局 cancel_flag
+        // （否则渲染任务取消会误杀并行/排队的量化与 RefMod 编译）；
+        // 无 token 的旧调用才回退全局标志。
+        let cancelled = match &token {
+            Some(t) => t.load(Ordering::SeqCst),
+            None => {
+                state.cancel_flag.lock().map(|g| *g).unwrap_or(false)
+                    || state.queue.cancel_flag()
+            }
+        };
+        if cancelled {
             let _ = child.kill_tree();
             break -1;
         }
@@ -742,10 +778,19 @@ pub fn quantize(
     }
 
     // 路径白名单：源须在 models_dir 内。
+    // N6：safe_join 仅词法校验；再对真实路径 canonicalize 并用 is_within_dir 复核，
+    // 防止符号链接/联接点/尾随空格绕过指向 models 目录之外。
     let models_root = std::path::PathBuf::from(&cfg.models_dir);
     let src_path = crate::paths::AppPaths::safe_join(&models_root, src.trim_start_matches(['/', '\\']))?;
+    let src_path = crate::paths::canonicalize_normalized(&src_path)
+        .map_err(|_| AppError::NotFound(format!("源模型不存在: {}", src)))?;
     if !src_path.is_file() {
         return Err(AppError::NotFound(format!("源模型不存在: {}", src)));
+    }
+    let models_root_canon = crate::paths::canonicalize_normalized(&models_root)
+        .unwrap_or_else(|_| models_root.clone());
+    if !crate::paths::is_within_dir(&src_path, &models_root_canon) {
+        return Err(AppError::invalid("源模型路径越界：必须是 models 目录内的文件"));
     }
     let dst_name = {
         let raw = body.get("dst_filename").and_then(|v| v.as_str()).unwrap_or("");
@@ -850,8 +895,19 @@ pub fn build_refmod(state: &crate::app_state::AppState, body: &Value) -> AppResu
     argv.push(out.file_stem().and_then(|s| s.to_str()).unwrap_or(name).to_string());
     argv.push("--concept".into());
     argv.push(body.get("concept").and_then(|v| v.as_str()).unwrap_or("character").to_string());
+    // N6：safe_join 之后继续 canonicalize + is_within_dir 复核，防符号链接/Windows 尾随空格绕过。
+    let upload_canon = crate::paths::canonicalize_normalized(&state.paths.upload_dir)
+        .unwrap_or_else(|_| state.paths.upload_dir.clone());
     for item in &ref_items {
         let p = crate::paths::AppPaths::safe_join(&state.paths.upload_dir, item.trim_start_matches(['/', '\\']))?;
+        let p = crate::paths::canonicalize_normalized(&p)
+            .map_err(|_| AppError::NotFound(format!("参考素材不存在: {}", item)))?;
+        if !p.is_file() {
+            return Err(AppError::NotFound(format!("参考素材不存在: {}", item)));
+        }
+        if !crate::paths::is_within_dir(&p, &upload_canon) {
+            return Err(AppError::invalid("参考素材路径越界：必须是上传素材目录内的文件"));
+        }
         argv.push("--ref".into());
         argv.push(p.to_string_lossy().to_string());
     }
@@ -952,5 +1008,25 @@ mod tests {
             "host RAM guard error should include actionable Chinese hint: {}",
             msg
         );
+    }
+    #[test]
+    fn streaming_line_reader_preserves_multibyte_chars_split_across_reads() {
+        struct ChunkReader { data: Vec<u8>, pos: usize, step: usize }
+        impl std::io::Read for ChunkReader {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.pos >= self.data.len() { return Ok(0); }
+                let n = (self.data.len() - self.pos).min(self.step).min(buf.len());
+                buf[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+                self.pos += n;
+                Ok(n)
+            }
+        }
+        let mut raw = Vec::new();
+        raw.extend_from_slice("第一行中文日志\r\n".as_bytes());
+        raw.extend_from_slice("second line — emoji 🚀 ok\n".as_bytes());
+        raw.extend_from_slice("最后一行无换行".as_bytes());
+        let mut lines = Vec::new();
+        read_lines_streaming(ChunkReader { data: raw, pos: 0, step: 1 }, |line| lines.push(line.to_string()));
+        assert_eq!(lines, vec!["第一行中文日志", "second line — emoji 🚀 ok", "最后一行无换行"]);
     }
 }

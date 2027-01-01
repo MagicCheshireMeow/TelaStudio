@@ -69,6 +69,9 @@ pub struct AppUpdateState {
     pub remote_checked: bool,
     pub error: String,
     pub download: AppUpdateDownloadState,
+    /// N3：应用更新防重入标志。`apply_update` 校验通过后在锁内置 true，
+    /// 并发/重复请求直接返回 busy；校验失败时清除，成功后保持到进程退出。
+    pub applying: bool,
 }
 
 fn lock_state(
@@ -80,6 +83,7 @@ fn lock_state(
         .map_err(|_| AppError::Other("应用更新状态锁获取失败".to_string()))
 }
 
+#[cfg(test)]
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -419,13 +423,14 @@ fn download_snapshot_json(d: &AppUpdateDownloadState) -> Value {
 
 /// 状态快照（纯内存读取，不触发网络）。
 pub fn snapshot(state: &AppState) -> Value {
-    let (latest, remote_checked, error, checked, download) = match lock_state(state) {
+    let (latest, remote_checked, error, checked, download, applying) = match lock_state(state) {
         Ok(g) => (
             g.latest.clone(),
             g.remote_checked,
             g.error.clone(),
             g.latest.is_some() && g.checked_at.is_some(),
             g.download.clone(),
+            g.applying,
         ),
         Err(_) => (
             None,
@@ -433,6 +438,7 @@ pub fn snapshot(state: &AppState) -> Value {
             "应用更新状态锁获取失败".to_string(),
             false,
             AppUpdateDownloadState::default(),
+            false,
         ),
     };
     let info = latest.as_ref();
@@ -480,6 +486,7 @@ pub fn snapshot(state: &AppState) -> Value {
             .cloned()
             .unwrap_or_else(|| json!([])),
         "download": download_snapshot_json(&download),
+        "applying": applying,
     })
 }
 
@@ -1288,6 +1295,10 @@ $ErrorActionPreference = 'Stop'
 function Write-Log([string]$Message) {
   try { Add-Content -LiteralPath $LogFile -Value ((Get-Date).ToString('s') + ' ' + $Message) -Encoding UTF8 } catch {}
 }
+$targetDir = Split-Path -Parent $TargetExe
+$targetName = [System.IO.Path]::GetFileName($TargetExe)
+$tmpExe = Join-Path $targetDir ($targetName + '.update.tmp')
+$bakExe = Join-Path $targetDir ($targetName + '.bak')
 try {
   Write-Log "waiting for pid $OldPid"
   for ($i = 0; $i -lt 120; $i++) {
@@ -1295,10 +1306,39 @@ try {
     if (-not $p) { break }
     try { [void]$p.WaitForExit(500) } catch { Start-Sleep -Milliseconds 500 }
   }
+  # 1) 先把新 exe 复制到目标同目录的临时文件（同一卷，保证后续替换为原子重命名）
+  $staged = $false
+  for ($i = 0; $i -lt 120; $i++) {
+    try {
+      [System.IO.File]::Copy($NewExe, $tmpExe, $true)
+      $staged = $true
+      break
+    } catch {
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  if (-not $staged) { throw "failed to stage new exe" }
+  # 2) 原子替换目标 exe：优先 File.Replace（同时生成 .bak 备份）；
+  #    不支持时用同目录 Move 序列（旧 exe 先改名备份，失败立即恢复）。
   $replaced = $false
   for ($i = 0; $i -lt 120; $i++) {
     try {
-      [System.IO.File]::Copy($NewExe, $TargetExe, $true)
+      if (Test-Path -LiteralPath $TargetExe) {
+        try {
+          [System.IO.File]::Replace($tmpExe, $TargetExe, $bakExe, $true)
+        } catch {
+          if (Test-Path -LiteralPath $bakExe) { Remove-Item -LiteralPath $bakExe -Force -ErrorAction SilentlyContinue }
+          [System.IO.File]::Move($TargetExe, $bakExe)
+          try {
+            [System.IO.File]::Move($tmpExe, $TargetExe)
+          } catch {
+            try { [System.IO.File]::Move($bakExe, $TargetExe) } catch {}
+            throw
+          }
+        }
+      } else {
+        [System.IO.File]::Move($tmpExe, $TargetExe)
+      }
       $replaced = $true
       break
     } catch {
@@ -1306,7 +1346,7 @@ try {
     }
   }
   if (-not $replaced) { throw "failed to replace exe" }
-  Write-Log "replaced exe"
+  Write-Log "replaced exe (backup: $bakExe)"
   $stagedLocales = Join-Path $StagingDir 'locales'
   if (Test-Path -LiteralPath $stagedLocales) {
     if (-not (Test-Path -LiteralPath $LocaleDir)) { [void](New-Item -ItemType Directory -Path $LocaleDir -Force) }
@@ -1322,7 +1362,7 @@ try {
       }
     }
   }
-  Start-Process -FilePath $TargetExe -WorkingDirectory (Split-Path -Parent $TargetExe) | Out-Null
+  Start-Process -FilePath $TargetExe -WorkingDirectory $targetDir | Out-Null
   Write-Log "started new exe"
   Start-Sleep -Milliseconds 500
   try { Remove-Item -LiteralPath (Join-Path $StagingDir 'TelaStudio.exe.new') -Force -ErrorAction SilentlyContinue } catch {}
@@ -1330,7 +1370,17 @@ try {
   Write-Log "done"
 } catch {
   Write-Log ("ERROR " + $_.Exception.Message)
-  try { Start-Process -FilePath $TargetExe -WorkingDirectory (Split-Path -Parent $TargetExe) | Out-Null } catch {}
+  # 3) 回滚：目标 exe 缺失且存在 .bak 时恢复备份；清理临时文件后再尝试启动
+  try {
+    if ((Test-Path -LiteralPath $bakExe) -and (-not (Test-Path -LiteralPath $TargetExe))) {
+      [System.IO.File]::Copy($bakExe, $TargetExe, $true)
+      Write-Log "restored exe from backup"
+    }
+  } catch {
+    Write-Log ("ROLLBACK ERROR " + $_.Exception.Message)
+  }
+  try { Remove-Item -LiteralPath $tmpExe -Force -ErrorAction SilentlyContinue } catch {}
+  try { Start-Process -FilePath $TargetExe -WorkingDirectory $targetDir | Out-Null } catch {}
 }
 "#;
 
@@ -1397,16 +1447,29 @@ fn schedule_process_exit() {
     });
 }
 
+/// 应用更新失败时清除防重入标志，允许用户修复暂存文件后重试。
+fn clear_applying(state: &AppState) {
+    if let Ok(mut g) = lock_state(state) {
+        g.applying = false;
+    }
+}
+
 /// `/api/app-update/apply`：校验暂存 exe，启动替换/重启助手，然后退出当前进程。
+/// N3：`applying` 防重入——首个请求在锁内置位，重复/并发请求返回 busy；
+/// 任一前置校验失败会清除标志。O3：暂存 exe 校验改为流式 SHA-256（spawn_blocking），不再整包读入内存。
 pub async fn apply_update(state: &AppState) -> AppResult<Value> {
     let (expected_sha, target_tag, target_version) = {
-        let g = lock_state(state)?;
+        let mut g = lock_state(state)?;
+        if g.applying {
+            return Err(AppError::busy("更新正在应用中，请勿重复操作"));
+        }
         if g.download.active {
             return Err(AppError::busy("应用更新仍在下载中，请等待下载完成"));
         }
         if !g.download.ready {
             return Err(AppError::invalid("更新包尚未下载完成或未通过校验"));
         }
+        g.applying = true;
         (
             g.download.sha256.clone(),
             g.download.target_tag.clone(),
@@ -1414,27 +1477,41 @@ pub async fn apply_update(state: &AppState) -> AppResult<Value> {
         )
     };
     if !is_sha256_hex(&expected_sha) {
+        clear_applying(state);
         return Err(AppError::invalid("更新包校验信息缺失，请重新下载"));
     }
-    let (target_exe, exe_dir) = runtime_exe_paths().map_err(AppError::Other)?;
+    let (target_exe, exe_dir) = match runtime_exe_paths() {
+        Ok(v) => v,
+        Err(e) => {
+            clear_applying(state);
+            return Err(AppError::Other(e));
+        }
+    };
     let staging = exe_dir.join(APP_STAGING_DIR);
     let new_exe = staging.join(format!("{}.new", APP_EXE_ASSET));
-    let bytes = tokio::fs::read(&new_exe)
-        .await
-        .map_err(|_| AppError::invalid("暂存更新文件不存在，请重新下载更新"))?;
-    let actual_sha = sha256_hex(&bytes);
+    // O3：流式分块计算 SHA-256（spawn_blocking），避免把上百 MB 的 exe 整包读进内存。
+    let hash_path = new_exe.clone();
+    let actual_sha = match tokio::task::spawn_blocking(move || crate::fsutil::sha256_file_hex(&hash_path)).await {
+        Ok(Ok(h)) => h,
+        _ => {
+            clear_applying(state);
+            return Err(AppError::invalid("暂存更新文件不存在，请重新下载更新"));
+        }
+    };
     if !actual_sha.eq_ignore_ascii_case(&expected_sha) {
         if let Ok(mut g) = lock_state(state) {
             g.download.ready = false;
             g.download.done = false;
             g.download.phase = "error".to_string();
             g.download.error = "暂存更新文件校验失败，请重新下载更新".to_string();
+            g.applying = false;
         }
         return Err(AppError::invalid("暂存更新文件校验失败，请重新下载更新"));
     }
     for name in APP_LOCALE_ASSETS {
         let staged = staging.join("locales").join(name);
         if tokio::fs::metadata(&staged).await.is_err() {
+            clear_applying(state);
             return Err(AppError::invalid(format!(
                 "暂存语言资源缺失（{}），请重新下载更新",
                 name
@@ -1442,12 +1519,14 @@ pub async fn apply_update(state: &AppState) -> AppResult<Value> {
         }
     }
     let script = staging.join("apply-update.ps1");
-    std::fs::write(&script, render_apply_script())
-        .map_err(|e| AppError::Other(format!("写入更新助手脚本失败: {}", e)))?;
+    if let Err(e) = std::fs::write(&script, render_apply_script()) {
+        clear_applying(state);
+        return Err(AppError::Other(format!("写入更新助手脚本失败: {}", e)));
+    }
     let log_file = staging.join("apply-update.log");
     let locale_dir = exe_dir.join("locales");
     let old_pid = std::process::id();
-    spawn_apply_helper(
+    if let Err(e) = spawn_apply_helper(
         &script,
         old_pid,
         &target_exe,
@@ -1455,8 +1534,10 @@ pub async fn apply_update(state: &AppState) -> AppResult<Value> {
         &staging,
         &locale_dir,
         &log_file,
-    )
-    .map_err(AppError::Other)?;
+    ) {
+        clear_applying(state);
+        return Err(AppError::Other(e));
+    }
     schedule_process_exit();
     Ok(json!({
         "ok": true,
@@ -1642,6 +1723,42 @@ mod tests {
         assert_eq!(snap["download"]["phase"], "idle");
         assert_eq!(snap["download"]["ready"], false);
         assert!(snap["current_version"].as_str().unwrap().contains("build"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn n3_apply_script_uses_atomic_replace_backup_and_rollback() {
+        let script = render_apply_script();
+        assert!(script.contains(".update.tmp"), "应先把新 exe 复制到同目录临时文件");
+        assert!(script.contains(".bak"), "替换前应保留 .bak 备份");
+        assert!(script.contains("[System.IO.File]::Replace("), "应优先使用 File.Replace 原子替换");
+        assert!(script.contains("restored exe from backup"), "失败路径必须能从 .bak 回滚");
+        assert!(!script.contains("[System.IO.File]::Copy($NewExe, $TargetExe, $true)"), "不得直接覆盖目标 exe");
+        assert!(script.contains("Start-Process -FilePath $TargetExe"), "失败后应尝试重新启动目标 exe");
+    }
+
+    #[tokio::test]
+    async fn n3_apply_update_rejects_reentry_while_applying() {
+        let root = std::env::temp_dir().join(format!("tela_app_update_reentry_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&root);
+        let state = AppState::new(crate::paths::AppPaths::from_root(root.clone()));
+        {
+            let mut g = state.app_update.lock().unwrap();
+            g.applying = true;
+        }
+        let err = apply_update(&state).await.expect_err("applying=true 时必须拒绝重复应用");
+        let msg = err.detail();
+        assert!(msg.contains("正在应用") || msg.contains("请勿重复"), "unexpected error: {}", msg);
+        let snap = snapshot(&state);
+        assert_eq!(snap["applying"], true, "快照应暴露 applying 状态");
+        // 校验失败路径（未就绪）不应残留 applying。
+        {
+            let mut g = state.app_update.lock().unwrap();
+            g.applying = false;
+        }
+        let err2 = apply_update(&state).await.expect_err("未就绪时必须拒绝");
+        assert!(err2.detail().contains("尚未下载") || err2.detail().contains("未通过校验"), "unexpected: {}", err2.detail());
+        assert_eq!(snapshot(&state)["applying"], false, "前置校验失败不得残留 applying");
         let _ = std::fs::remove_dir_all(&root);
     }
 

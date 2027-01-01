@@ -120,10 +120,10 @@ impl EventBus {
 
     fn push(&self, ev: LogEvent) {
         if let Ok(mut guard) = self.history.lock() {
-            // 队列快照/HUD 帧/缩略图通知不占用“日志行”回放额度，避免挤掉 450 行文本。
-            if ev.line.is_some()
-                || (ev.queue.is_none() && ev.hud_lines.is_none() && !ev.gallery_thumbs_updated)
-            {
+            // 只有日志行与 HUD 帧进入回放缓冲：队列快照、缩略图通知、纯控制事件
+            // （仅 system_tasks/env_changed/clear_hud 等）不占用 450 条回放额度，避免挤掉文本日志。
+            let replayable = ev.line.is_some() || ev.hud_lines.is_some() || ev.hud_status.is_some();
+            if replayable {
                 guard.push_back(ev);
                 while guard.len() > REPLAY_LIMIT {
                     guard.pop_front();

@@ -21,6 +21,9 @@ use tokio::sync::oneshot;
 #[derive(Debug)]
 pub struct McpState {
     pub running: bool,
+    /// 服务代际：每次 start_service 递增；旧 serve 任务的清理仅在代际仍匹配时生效，
+    /// 防止热切换后旧连接的优雅关闭任务覆盖或误关新服务。
+    pub generation: u64,
     pub port: u16,
     pub token_holder: Arc<RwLock<String>>,
     pub shutdown_tx: Option<oneshot::Sender<()>>,
@@ -40,6 +43,7 @@ impl McpState {
     pub fn new() -> Self {
         McpState {
             running: false,
+            generation: 0,
             port: 17890,
             token_holder: Arc::new(RwLock::new(String::new())),
             shutdown_tx: None,
@@ -51,17 +55,26 @@ impl McpState {
     /// 用配置值初始化 token holder 与端口（setup 阶段调用）。
     pub fn init_from_config(&mut self, port: u16, token: &str) {
         self.port = port;
-        if let Ok(mut t) = self.token_holder.write() {
-            *t = token.to_string();
+        let mut t = self.token_holder.write().unwrap_or_else(|p| p.into_inner());
+        *t = token.to_string();
+    }
+
+    /// 仅当清理回调属于当前代际时才复位运行态；返回是否实际清理。
+    pub fn clear_running_if_generation(&mut self, generation: u64) -> bool {
+        if self.generation != generation {
+            return false;
         }
+        self.running = false;
+        self.shutdown_tx = None;
+        true
     }
 
     /// 当前 token 快照（内部使用，绝不进公开响应）。
     pub fn token_snapshot(&self) -> String {
         self.token_holder
             .read()
-            .map(|g| g.clone())
-            .unwrap_or_default()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// token 掩码：保留前 4 后 4，中间星号（N-12）。
@@ -135,6 +148,8 @@ pub struct AppState {
     pub cancel_tokens: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// MCP 服务共享状态（P1/P2 新增）。
     pub mcp: Arc<RwLock<McpState>>,
+    /// MCP 启停/端口热切换串行锁（避免并发 config/settings 同时重启监听）。
+    pub mcp_op_lock: Arc<tokio::sync::Mutex<()>>,
     /// I18N-04④：无头/系统任务（下载/更新/MCP）的用户设置语言兜底。
     /// 用户语言由前端切换语言时通过 `POST /api/settings` 的 `language` 字段写入。
     pub ui_language: Arc<RwLock<String>>,
@@ -149,6 +164,9 @@ pub struct AppState {
     pub auto_shutdown: Arc<crate::notify::AutoShutdown>,
     /// v0.5.2：完成提示音/桌面通知控制器。
     pub notify: Arc<crate::notify::CompletionNotify>,
+    /// 渲染 worker 单例守卫（Q1）：同一时刻只允许存在一个渲染 worker 循环。
+    /// 由 `spawn_worker_if_idle` 通过 compare_exchange 占用，worker 循环退出时 Drop 复位。
+    pub worker_running: Arc<AtomicBool>,
     /// 下载任务等待队列：已有下载/渲染占用资源时追加下载按 FIFO 依次执行。
     pub download_queue: Arc<crate::download::DownloadQueue>,
     /// v0.5.26：Tela 引擎自动下载/安装进度（单实例，由 engine_manager 维护）。
@@ -194,12 +212,14 @@ impl AppState {
             cancel_tokens: Arc::new(Mutex::new(HashMap::new())),
             paths: Arc::new(paths),
             mcp: Arc::new(RwLock::new(mcp)),
+            mcp_op_lock: Arc::new(tokio::sync::Mutex::new(())),
             ui_language: Arc::new(RwLock::new("zh-CN".to_string())),
             models_scan_cache: Arc::new(RwLock::new(None)),
             status_static_cache: Arc::new(RwLock::new(None)),
             ffmpeg_caps_cache: Arc::new(RwLock::new(None)),
             auto_shutdown: Arc::new(crate::notify::AutoShutdown::default()),
             notify: Arc::new(crate::notify::CompletionNotify::default()),
+            worker_running: Arc::new(AtomicBool::new(false)),
             download_queue: Arc::new(crate::download::DownloadQueue::default()),
             engine_install: Arc::new(Mutex::new(crate::engine_manager::EngineInstallState::default())),
             engine_release_cache: Arc::new(RwLock::new(None)),

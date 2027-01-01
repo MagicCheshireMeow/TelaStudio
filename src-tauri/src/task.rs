@@ -439,14 +439,57 @@ pub fn wake_worker_after_system_task(state: &AppState) {
     }
 }
 
+/// Q1：渲染 worker 单例槽位守卫；Drop 时复位 `worker_running`（正常退出、panic 都会释放）。
+struct WorkerSlotGuard {
+    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Drop for WorkerSlotGuard {
+    fn drop(&mut self) {
+        self.flag.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Q1：尝试占用渲染 worker 单例槽位，已被占用时返回 None。
+fn try_claim_worker_slot(state: &AppState) -> Option<WorkerSlotGuard> {
+    use std::sync::atomic::Ordering;
+    state
+        .worker_running
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .ok()
+        .map(|_| WorkerSlotGuard {
+            flag: state.worker_running.clone(),
+        })
+}
+
+/// Worker 退出前交接：先释放单例槽位，再重查 pending。
+/// 若在 begin_next() 返回 None 到槽位释放之间恰好有 enqueue，enqueue 侧的 spawn_worker_if_idle
+/// 会看到槽位仍被占用而返回；释放后必须由这里补一次唤醒，否则该任务会永久滞留 pending。
+fn release_worker_slot_and_handoff(st: &AppState, slot: Option<WorkerSlotGuard>) {
+    drop(slot);
+    if st.queue.has_pending() {
+        spawn_worker_if_idle(st);
+    }
+}
+
 /// 启动后台 worker（若无 active 且未暂停）：逐任务执行 tela CLI 并广播事件。
 pub fn spawn_worker_if_idle(state: &AppState) {
     // P1-06②：系统任务忙时不启动渲染 worker（begin_next 会因 system_busy 返回 None）。
     if state.queue.has_active() || state.queue.paused() || state.queue.is_system_busy() {
         return;
     }
+    // Q1：worker 单例槽位（compare_exchange），并发调用只允许一个进入 spawn。
+    let Some(slot) = try_claim_worker_slot(state) else {
+        return;
+    };
+    // 占位后二次检查，避免与并发的 enqueue/acquire_task/pause 交错后启动空转 worker。
+    if state.queue.has_active() || state.queue.paused() || state.queue.is_system_busy() {
+        drop(slot);
+        return;
+    }
     let st = state.clone();
     tokio::spawn(async move {
+        let mut slot = Some(slot);
         loop {
             // 取消标志只作用于当前运行任务；进入下一任务前复位，
             // 避免取消/停止失败任务后 worker 直接退出导致后续 pending 永久卡住。
@@ -555,6 +598,7 @@ pub fn spawn_worker_if_idle(state: &AppState) {
                 }
             }
         }
+        release_worker_slot_and_handoff(&st, slot.take());
     });
 }
 
@@ -956,35 +1000,50 @@ async fn run_render(state: &AppState, kind: &TaskKind, params: &Value) -> AppRes
         let _ = tokio::fs::remove_file(&render_path).await;
         return Err(AppError::Engine(format!("输出文件落位失败: {}", e)));
     }
-    // 新作品已落位：刷新 /api/gallery 缓存（签名兜底之外显式失效，覆盖同名覆盖写场景）。
-    crate::gallery::invalidate_gallery_cache();
-
     // v0.5.3 PR #56：source 跟随模式下渲染网格尺寸与原图不同 → ffmpeg Lanczos 精确回缩原尺寸。
+    // O6：Lanczos 回缩（探测尺寸 + ffmpeg 子进程 + 原子替换）是阻塞操作，放入 spawn_blocking，
+    // 不阻塞 Tokio worker；画廊缓存失效移到回缩落位之后，避免缓存里记下回缩前的中间尺寸。
     let mut source_size = String::new();
     let mut resized_to_source = false;
     if gen_kind == GenKind::Image {
         if let Some(sp) = crate::argv::image_source_plan(params) {
             source_size = format!("{}x{}", sp.source_w, sp.source_h);
             if sp.resize_back {
-                match resize_image_lanczos(state, &out_path, sp.source_w, sp.source_h) {
-                    Ok(true) => {
+                let st_resize = state.clone();
+                let out_for_resize = out_path.clone();
+                let (tw, th) = (sp.source_w, sp.source_h);
+                let (rw, rh) = (sp.render_w, sp.render_h);
+                let resize_res = tokio::task::spawn_blocking(move || {
+                    resize_image_lanczos(&st_resize, &out_for_resize, tw, th)
+                })
+                .await;
+                match resize_res {
+                    Ok(Ok(true)) => {
                         resized_to_source = true;
                         state.events.broadcast(crate::events::LogEvent::line(format!(
                             "[RESIZE] 已用 Lanczos 从 {}x{} 回缩到原图尺寸 {}",
-                            sp.render_w, sp.render_h, source_size
+                            rw, rh, source_size
                         )));
                     }
-                    Ok(false) => {}
-                    Err(e) => {
+                    Ok(Ok(false)) => {}
+                    Ok(Err(e)) => {
                         state.events.broadcast(crate::events::LogEvent::line(format!(
                             "[RESIZE] Lanczos 回缩原尺寸失败，保留渲染网格 {}x{}：{}",
-                            sp.render_w, sp.render_h, e
+                            rw, rh, e
+                        )));
+                    }
+                    Err(e) => {
+                        state.events.broadcast(crate::events::LogEvent::line(format!(
+                            "[RESIZE] Lanczos 回缩任务异常，保留渲染网格 {}x{}：{}",
+                            rw, rh, e
                         )));
                     }
                 }
             }
         }
     }
+    // 新作品已落位（含回缩后的最终文件）：刷新 /api/gallery 缓存（签名兜底之外显式失效，覆盖同名覆盖写场景）。
+    crate::gallery::invalidate_gallery_cache();
 
     let output_rel = out_rel_opt.unwrap_or_default();
     // rel 与画廊 item.rel 对齐（桶内相对，如 `a.mp4` / `sub/a.png`）；output_rel 保留桶前缀（如 `videos/a.mp4`）供历史/兼容使用。
@@ -1632,6 +1691,64 @@ mod rerun_tests {
     }
 }
 
+#[cfg(test)]
+mod worker_singleton_tests {
+    use super::*;
+    use crate::paths::AppPaths;
+    use crate::queue::{Task, TaskKind};
+
+    fn temp_root(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "tela_{}_{}_{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ))
+    }
+
+    #[test]
+    fn worker_slot_is_singleton_and_released_on_drop() {
+        let root = temp_root("worker_slot");
+        let state = AppState::new(AppPaths::from_root(root.clone()));
+        let first = try_claim_worker_slot(&state).expect("首次占用应成功");
+        assert!(try_claim_worker_slot(&state).is_none(), "worker 槽位占用期间第二次必须被拒绝");
+        drop(first);
+        let second = try_claim_worker_slot(&state).expect("守卫释放后应可再次占用");
+        drop(second);
+        assert!(!state.worker_running.load(std::sync::atomic::Ordering::SeqCst), "Drop 后槽位必须复位");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn begin_next_never_overwrites_existing_active_task() {
+        let root = temp_root("begin_next_guard");
+        let state = AppState::new(AppPaths::from_root(root.clone()));
+        let id1 = state.queue.next_public_id();
+        let id2 = state.queue.next_public_id();
+        state
+            .queue
+            .enqueue(vec![
+                Task::new(id1.clone(), TaskKind::Image, "t1".into(), json!({"prompt": "x"})),
+                Task::new(id2.clone(), TaskKind::Image, "t2".into(), json!({"prompt": "y"})),
+            ])
+            .unwrap();
+        let first = state.queue.begin_next().expect("首个任务应开始");
+        assert_eq!(first.id, id1);
+        assert!(state.queue.begin_next().is_none(), "已有 active 时 begin_next 必须返回 None");
+        let snap = state.queue.snapshot();
+        assert_eq!(snap["active"]["id"], id1, "active 不得被第二个任务覆盖");
+        assert_eq!(snap["pending_count"], 1, "第二个任务应保持 pending");
+        state.queue.finish_active(crate::queue::TaskStatus::Failed, None, Some("test".into()));
+        let second = state.queue.begin_next().expect("active 清空后第二个任务才应开始");
+        assert_eq!(second.id, id2);
+        state.queue.finish_active(crate::queue::TaskStatus::Failed, None, Some("test".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 #[cfg(all(test, windows))]
 mod worker_queue_tests {
     use super::*;
@@ -1693,6 +1810,51 @@ mod worker_queue_tests {
             .filter_map(|t| t["title"].as_str())
             .collect();
         assert_eq!(titles, vec!["fail-1", "fail-2"], "failed tasks keep completion order at tail");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn worker_exit_handoff_picks_up_pending_queued_during_slot_release() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_worker_handoff_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let state = AppState::new(AppPaths::from_root(root.clone()));
+        // 模拟 worker 已判定无任务、但槽位尚未释放的退出窗口：此时槽位被占。
+        let slot = try_claim_worker_slot(&state).expect("worker slot must be free");
+        let id = state.queue.next_public_id();
+        state
+            .queue
+            .enqueue(vec![Task::new(
+                id,
+                TaskKind::Video,
+                "handoff".into(),
+                json!({"prompt": "x", "seconds": 1}),
+            )])
+            .unwrap();
+        // 退出交接必须释放槽位并补唤醒 pending 任务（否则任务永久滞留）。
+        release_worker_slot_and_handoff(&state, Some(slot));
+        let mut snap = Value::Null;
+        for _ in 0..200 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            snap = state.queue.snapshot();
+            if snap["pending_count"].as_i64() == Some(0)
+                && snap["active"].is_null()
+                && snap["failed_count"].as_i64() == Some(1)
+            {
+                break;
+            }
+        }
+        assert_eq!(snap["pending_count"], 0, "pending task stranded: {}", snap);
+        assert_eq!(snap["failed_count"], 1, "handoff task must be processed: {}", snap);
+        assert!(
+            !state.worker_running.load(std::sync::atomic::Ordering::SeqCst),
+            "worker slot must be released after exit"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

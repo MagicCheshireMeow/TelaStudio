@@ -76,6 +76,27 @@ pub fn run_capture_limited(
     env: &HashMap<String, String>,
     timeout: Duration,
 ) -> AppResult<(i32, String, String)> {
+    run_capture_limited_cancellable(program, args, env, timeout, None)
+}
+
+/// 可取消版本：每约 100ms 轮询一次取消标志，取消时杀整棵进程树并返回 `AppError::Cancelled`。
+/// 供 winget 等可能长时间运行的阻塞命令使用，避免线程被占用且无法取消。
+pub fn run_capture_cancellable(
+    program: &str,
+    args: &[String],
+    env: &HashMap<String, String>,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(i32, String, String)> {
+    run_capture_limited_cancellable(program, args, env, Duration::from_secs(30 * 60), cancel)
+}
+
+pub fn run_capture_limited_cancellable(
+    program: &str,
+    args: &[String],
+    env: &HashMap<String, String>,
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(i32, String, String)> {
     let mut managed_child = spawn_managed(program, args, None, env)?;
     let stdout_pipe = managed_child.child.stdout.take();
     let stderr_pipe = managed_child.child.stderr.take();
@@ -129,20 +150,33 @@ pub fn run_capture_limited(
     });
 
     let deadline = Instant::now() + timeout;
-    let exit_result = match exit_rx.recv_timeout(timeout) {
-        Ok(result) => result,
-        Err(mpsc::RecvTimeoutError::Timeout) => {
-            // 超时：杀整棵进程树（Windows Job Object / 非 Windows child.kill），释放管道与读取线程。
-            if let Ok(mut guard) = managed.lock() {
-                if let Some(child) = guard.as_mut() {
-                    let _ = child.kill_tree();
-                }
-                *guard = None;
+    let kill_tree = |managed: &Arc<Mutex<Option<ManagedChild>>>| {
+        if let Ok(mut guard) = managed.lock() {
+            if let Some(child) = guard.as_mut() {
+                let _ = child.kill_tree();
             }
+            *guard = None;
+        }
+    };
+    let exit_result = loop {
+        if cancel.map(|c| c.load(Ordering::SeqCst)).unwrap_or(false) {
+            kill_tree(&managed);
+            return Err(AppError::Cancelled);
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            // 超时：杀整棵进程树（Windows Job Object / 非 Windows child.kill），释放管道与读取线程。
+            kill_tree(&managed);
             return Err(AppError::Other("子进程执行超时".to_string()));
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            return Err(AppError::Other("子进程通道关闭".to_string()));
+        // 短切片等待，保证取消信号最迟约 100ms 内生效。
+        let slice = (deadline - now).min(Duration::from_millis(100));
+        match exit_rx.recv_timeout(slice) {
+            Ok(result) => break result,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(AppError::Other("子进程通道关闭".to_string()));
+            }
         }
     };
     // 子进程已退出：取出并释放 ManagedChild，Job Object Drop 会终止仍占用管道的子孙进程。
@@ -414,6 +448,27 @@ mod tests {
             other => panic!("slow command must time out, got {:?}", other.map(|v| v.0)),
         }
         assert!(elapsed < Duration::from_secs(3), "超时分支应及时返回而非等待子进程自然结束: {:?}", elapsed);
+    }
+
+    #[test]
+    fn cancellable_capture_stops_quickly_and_returns_cancelled() {
+        #[cfg(windows)]
+        let (program, args) = (
+            "cmd".to_string(),
+            vec!["/C".to_string(), "ping -n 30 127.0.0.1 >nul".to_string()],
+        );
+        #[cfg(not(windows))]
+        let (program, args) = ("sleep".to_string(), vec!["30".to_string()]);
+        let flag = Arc::new(AtomicBool::new(false));
+        let setter = flag.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            setter.store(true, Ordering::SeqCst);
+        });
+        let t0 = Instant::now();
+        let result = run_capture_cancellable(&program, &args, &HashMap::new(), Some(flag.as_ref()));
+        assert!(matches!(result, Err(AppError::Cancelled)), "cancelled capture must return Cancelled: {:?}", result.map(|v| v.0));
+        assert!(t0.elapsed() < Duration::from_secs(3), "cancel must take effect quickly: {:?}", t0.elapsed());
     }
 
     #[test]

@@ -419,6 +419,44 @@ impl ExternalAllowList {
     fn allows(&self, normalized_path: &Path) -> bool {
         self.is_within_output(normalized_path) || self.is_external_allowed(normalized_path)
     }
+
+    /// N5：`__external__/` token 的收紧校验——仅允许「画廊作品媒体文件」：
+    /// 1. 路径必须在 outputs 或已登记外部输出目录内（`allows`）；
+    /// 2. 扩展名必须在画廊媒体白名单内（png/jpg/jpeg/webp/mp4，与扫描/缩略图同源），
+    ///    防止借外部 token 删除 `.json/.exe/.dll` 等非作品文件；
+    /// 3. 位于 outputs 内时只允许四个作品桶 `images/videos/swaps/upscales` 下的文件，
+    ///    拒绝 outputs 根下保留文件（`_generated_works.json` / `_external_output_dirs.json`）、
+    ///    `uploads/`（参考素材）、`cache/`（缩略图等缓存）、`_tmp/` 等内部路径。
+    fn allows_work_file(&self, normalized_path: &Path) -> bool {
+        if !self.allows(normalized_path) {
+            return false;
+        }
+        let ext = normalized_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !gallery_ext_allowed(&ext) {
+            return false;
+        }
+        let pk = crate::paths::path_key(&crate::paths::strip_verbatim_prefix(normalized_path));
+        if key_within_dir(&pk, &self.output_key) {
+            let prefix = if self.output_key.ends_with('\\') {
+                self.output_key.clone()
+            } else {
+                format!("{}\\", self.output_key)
+            };
+            let rel = pk.strip_prefix(&prefix).unwrap_or("");
+            if rel.is_empty() {
+                return false;
+            }
+            let first = rel.split('\\').next().unwrap_or("");
+            if !matches!(first, "images" | "videos" | "swaps" | "upscales") {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 /// 协议/打开目录白名单：path 是否位于任意已登记的外部输出目录内（含目录本身）。
@@ -447,11 +485,19 @@ fn parse_external_rel(raw: &str) -> Option<PathBuf> {
         return None;
     }
     let path = crate::paths::strip_verbatim_prefix(&PathBuf::from(rest));
-    if path.is_absolute() {
-        Some(path)
-    } else {
-        None
+    if !path.is_absolute() {
+        return None;
     }
+    // N5：拒绝词法走位组件（`.`/`..`），绝对路径 token 不允许任何相对跳转。
+    if path.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
+    }) {
+        return None;
+    }
+    Some(path)
 }
 
 fn normalized_abs_path(path: &Path) -> PathBuf {
@@ -1115,9 +1161,8 @@ pub fn gallery_toggle_star(
     }
     if let Some(ext_target) = parse_external_rel(raw) {
         let canon = normalized_abs_path(&ext_target);
-        let allowed = crate::paths::is_within_dir(&canon, &paths.output_dir)
-            || is_external_output_allowed(paths, &canon);
-        if !canon.is_file() || !allowed {
+        let allow = ExternalAllowList::load(paths);
+        if !canon.is_file() || !allow.allows_work_file(&canon) {
             return Err(AppError::NotFound("找不到指定作品文件".to_string()));
         }
         let rel_posix = external_rel_token(&canon);
@@ -1522,7 +1567,7 @@ pub fn upscale_source_route(paths: &AppPaths, rel: &str) -> AppResult<Value> {
     if let Some(ext_target) = parse_external_rel(raw) {
         let canon = normalized_abs_path(&ext_target);
         let allow = ExternalAllowList::load(paths);
-        if !canon.is_file() || !allow.allows(&canon) {
+        if !canon.is_file() || !allow.allows_work_file(&canon) {
             return Err(AppError::NotFound("找不到超分作品".to_string()));
         }
         let meta_file = canon.with_extension("meta.json");
@@ -1571,9 +1616,8 @@ pub fn gallery_full_meta(paths: &AppPaths, kind: &str, rel_or_name: &str) -> App
     }
     if let Some(ext_target) = parse_external_rel(rel_or_name) {
         let canon = normalized_abs_path(&ext_target);
-        let allowed = crate::paths::is_within_dir(&canon, &paths.output_dir)
-            || is_external_output_allowed(paths, &canon);
-        if !canon.is_file() || !allowed {
+        let allow = ExternalAllowList::load(paths);
+        if !canon.is_file() || !allow.allows_work_file(&canon) {
             return Err(AppError::NotFound("找不到指定作品文件".to_string()));
         }
         let meta_file = canon.with_extension("meta.json");
@@ -2862,7 +2906,7 @@ fn gallery_delete_external(
         return Err(AppError::NotFound("找不到指定作品文件".to_string()));
     }
     let allow = ExternalAllowList::load(paths);
-    if !allow.allows(&canon) {
+    if !allow.allows_work_file(&canon) {
         return Err(AppError::invalid("不允许删除该路径"));
     }
     if let Some(cache_key) = thumb_cache_key_for_allow(paths, &canon, Some(&allow)) {
@@ -3790,6 +3834,78 @@ mod tests {
         fs::remove_file(&a).unwrap();
         let l3 = list_gallery(&paths, "image", 0, 0).unwrap();
         assert_eq!(l3["total"], 0, "外部文件删除后不得继续显示缓存旧卡片: {}", l3);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// N5：`__external__/` token 只能删除/收藏/读取 outputs 作品桶或已登记外部目录中的媒体作品，
+    /// 不得借 token 删除 outputs 保留文件、缓存、上传素材或非媒体文件。
+    #[test]
+    fn n5_external_token_restricted_to_media_work_files() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_gallery_n5_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let outputs = root.join("outputs");
+        for (sub, name) in [
+            ("images", "good.png"),
+            ("videos", "good.mp4"),
+            ("uploads", "ref.png"),
+            ("cache/thumbs", "thumb.jpg"),
+            ("_tmp", "part.png"),
+        ] {
+            let d = outputs.join(sub);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join(name), b"data").unwrap();
+        }
+        for reserved in ["_generated_works.json", "_external_output_dirs.json", "notes.txt"] {
+            fs::write(outputs.join(reserved), b"{}").unwrap();
+        }
+        let paths = AppPaths::from_root(root.clone());
+        let allow = ExternalAllowList::load(&paths);
+        let good_png = normalized_abs_path(&outputs.join("images/good.png"));
+        let good_mp4 = normalized_abs_path(&outputs.join("videos/good.mp4"));
+        assert!(allow.allows_work_file(&good_png), "outputs/images 下媒体作品应允许");
+        assert!(allow.allows_work_file(&good_mp4), "outputs/videos 下媒体作品应允许");
+        for rel in [
+            "_generated_works.json",
+            "_external_output_dirs.json",
+            "notes.txt",
+            "uploads/ref.png",
+            "cache/thumbs/thumb.jpg",
+            "_tmp/part.png",
+        ] {
+            let p = normalized_abs_path(&outputs.join(rel));
+            assert!(!allow.allows_work_file(&p), "{} 不得通过外部 token 访问/删除", rel);
+        }
+        // 删除：保留文件与上传素材必须被拒绝且文件仍在。
+        let reserved_token = external_rel_token(&outputs.join("_generated_works.json"));
+        assert!(gallery_delete(&paths, "image", &reserved_token).is_err());
+        assert!(outputs.join("_generated_works.json").is_file(), "保留台账文件不得被删除");
+        let upload_token = external_rel_token(&outputs.join("uploads/ref.png"));
+        assert!(gallery_delete(&paths, "image", &upload_token).is_err());
+        assert!(outputs.join("uploads/ref.png").is_file(), "上传素材不得被删除");
+        let cache_token = external_rel_token(&outputs.join("cache/thumbs/thumb.jpg"));
+        assert!(gallery_delete(&paths, "image", &cache_token).is_err());
+        assert!(outputs.join("cache/thumbs/thumb.jpg").is_file(), "缩略图缓存不得被删除");
+        // 收藏/读 meta 同源收紧：保留文件与缓存返回错误。
+        assert!(gallery_toggle_star(&paths, "image", &reserved_token, Some(true)).is_err());
+        assert!(gallery_full_meta(&paths, "image", &reserved_token).is_err());
+        assert!(gallery_full_meta(&paths, "image", &cache_token).is_err());
+        // 含 `..` 的 token 直接拒绝解析。
+        let traversal = format!("__external__/{}", outputs.join("images/../_generated_works.json").to_string_lossy().replace('\\', "/"));
+        assert!(gallery_delete(&paths, "image", &traversal).is_err());
+        assert!(outputs.join("_generated_works.json").is_file());
+        // 正常作品仍可通过外部 token 删除（含侧车 meta 清理）。
+        fs::write(outputs.join("images/good.meta.json"), b"{}").unwrap();
+        let good_token = external_rel_token(&good_png);
+        let res = gallery_delete(&paths, "image", &good_token).expect("正常作品应允许删除");
+        assert_eq!(res["ok"], true);
+        assert!(!outputs.join("images/good.png").exists());
+        assert!(!outputs.join("images/good.meta.json").exists());
         let _ = fs::remove_dir_all(&root);
     }
 }

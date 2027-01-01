@@ -55,7 +55,7 @@
 
 - Rust stable 工具链（MSVC 目标：`x86_64-pc-windows-msvc`）
 - Visual Studio Build Tools（勾选「使用 C++ 的桌面开发」与 Windows SDK）
-- Node.js（仅用于将 `en` / `zh-TW` 字典压缩为 brotli `.json.br` 语言包）
+- Node.js（用于将 `en` / `zh-TW` 字典压缩为 brotli `.json.br` 语言包，并对 `studio/dist-prod` 暂存前端做构建期压缩；缺失 Node 时会警告并跳过前端压缩，可用 `TELA_SKIP_MINIFY=1` 显式跳过）
 - Windows PowerShell 或 PowerShell 7
 
 项目不依赖 npm 构建链，也无需 Python 运行时。
@@ -73,7 +73,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 
 1. 校验版本真源 `TELA_VERSION.marker`、`src-tauri/tauri.conf.json` 与 `src-tauri/Cargo.toml`；
 2. 用当前时间生成 `src-tauri/src/build_version.rs` 中的完整版本号 `v<版本> build <YYMMDDHHMM>`；
-3. 将 `studio/static` 暂存为 `studio/dist-prod`，并把 `en` / `zh-TW` 字典压缩同步到 `deliverables/locales/`；
+3. 将 `studio/static` 暂存为 `studio/dist-prod`（默认调用 `scripts/minify-frontend.cjs` 压缩 JS/CSS/HTML/SVG，源码目录保持可读），并把 `en` / `zh-TW` 字典压缩同步到 `deliverables/locales/`；
 4. 执行 `cargo build --release --target x86_64-pc-windows-msvc`；
 5. 校验单文件产物（不动态依赖 `WebView2Loader.dll`）并复制为固定文件名 `deliverables/TelaStudio.exe`，同时把版本号与 build 戳写入 exe 文件属性并生成 `deliverables/SHA256SUMS.txt`。
 

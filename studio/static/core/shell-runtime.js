@@ -45,8 +45,8 @@
  *     controls synchronously), but performSwitch() runs in a microtask before paint and restores
  *     html[data-skin] to the rendered shell while the target resources are fetched, so the old shell
  *     keeps its scoped CSS and scroll position until finalize() mounts the new shell (K1).
- *   - Shell controllers (shell.js) are classic IIFE scripts executed via indirect window.eval() (Tauri
- *     csp:null); they must not depend on top-level let/const globals across scripts. window.TelaShellHooks
+ *   - Shell controllers (shell.js) are classic IIFE scripts executed via indirect window.eval() (requires CSP
+ *     script-src 'unsafe-eval', configured in src-tauri/tauri.conf.json); they must not depend on top-level let/const globals across scripts. window.TelaShellHooks
  *     is pre-seeded with { skin } and TelaShell cleanup/AbortController APIs are global.
  *   - Preload failures never reject / never change current shell / never touch status.
  * When the document already carries preloaded shell resources (jsdom test harness),
@@ -304,7 +304,7 @@
     });
   }
 
-  // Shell controllers are classic IIFE scripts executed via indirect window.eval() (Tauri csp:null).
+  // Shell controllers are classic IIFE scripts executed via indirect window.eval() (requires CSP script-src 'unsafe-eval').
   // They must not rely on top-level let/const global bindings between scripts; window.TelaShellHooks
   // is pre-seeded with { skin } and TelaShell APIs (onCleanup/abortController/...) are global.
   function runShellScript(skin, code) {

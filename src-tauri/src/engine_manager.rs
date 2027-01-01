@@ -953,7 +953,7 @@ pub async fn start_install(state: &AppState, body: &Value) -> AppResult<Value> {
                 );
             }
             Err(_) if cancelled => {
-                broadcast_line(&worker_state, "Tela 引擎下载已取消，临时压缩包已清理。");
+                broadcast_line(&worker_state, "Tela 引擎下载已取消，已保留下载分片，下次安装可继续下载。");
             }
             Err(err) => {
                 broadcast_line(
@@ -1069,13 +1069,9 @@ async fn download_zip_with_fallback(
             return Err(AppError::Cancelled);
         }
         let src = &sources[*idx];
-        for stale in [
-            zip_path.to_path_buf(),
-            PathBuf::from(format!("{}.fastdl.part", zip_path.to_string_lossy())),
-            PathBuf::from(format!("{}.fastdl.chunks", zip_path.to_string_lossy())),
-        ] {
-            let _ = fs::remove_file(stale);
-        }
+        // N2：只删除已完成的 zip（避免旧包干扰兜底逻辑）；保留 .fastdl.part/.fastdl.chunks，
+        // 让 fastdl 依据 ETag 判断能否跨会话/跨线路续传（ETag 不同会自动重置位图与分片）。
+        let _ = fs::remove_file(zip_path);
         let probe_total = probe.map(|(_, total)| total).unwrap_or(0);
         update_install(state, |g| {
             g.phase = "downloading".to_string();
@@ -1277,6 +1273,26 @@ async fn download_zip_with_fallback(
     )))
 }
 
+/// 本地已下载的引擎 zip 是否可复用：仅在发布元数据提供 SHA-256 且实际摘要匹配时复用。
+/// 这样“下载并校验成功、但解压/落位阶段失败（如磁盘满）”后重试无需重新下载数 GB 引擎包；
+/// 摘要不匹配或无摘要时返回 false，由调用方删除旧包并重新下载（保留 fastdl 分片续传）。
+fn cached_engine_zip_matches(
+    zip_path: &Path,
+    expected_sha256: Option<&str>,
+    is_cancelled: impl FnMut() -> bool,
+) -> bool {
+    let Some(expected) = expected_sha256 else {
+        return false;
+    };
+    if !zip_path.is_file() {
+        return false;
+    }
+    match crate::fsutil::sha256_file_hex_cancellable(zip_path, is_cancelled) {
+        Ok(actual) => actual.eq_ignore_ascii_case(expected),
+        Err(_) => false,
+    }
+}
+
 /// 核心流程：下载到根目录下临时目录 → 安全解压到 staging → 校验 → 落位 → 清理压缩包。
 async fn download_and_install(
     state: &AppState,
@@ -1295,9 +1311,8 @@ async fn download_and_install(
         .paths
         .root
         .join(format!(".tela-engine-stage-{}", task_id));
-    if download_dir.exists() {
-        let _ = fs::remove_dir_all(&download_dir);
-    }
+    // N2：download_dir 跨会话保留——失败/取消时保留 fastdl 的 .part/.chunks 分片，下次安装同一版本可直接续传；
+    // 仅在安装成功或显式清理时删除。staging 是一次性解压目录，按 task_id 隔离，每次启动前清掉残留即可。
     if staging_dir.exists() {
         let _ = fs::remove_dir_all(&staging_dir);
     }
@@ -1305,18 +1320,43 @@ async fn download_and_install(
 
     let result = async {
         let zip_path = download_dir.join(asset);
-        let sources = engine_download_sources(url);
-        let selected_source = download_zip_with_fallback(
-            state,
-            task_id,
-            version,
-            variant,
-            asset,
-            &zip_path,
-            &sources,
-            expected_sha256,
-        )
-        .await?;
+        // 上次已下载并校验通过、但解压/落位失败时 zip 仍保留（N2 只删成功安装的目录）：
+        // 先在 blocking 线程校验其 SHA-256，可复用则直接跳过网络下载。
+        let reuse_cached = if zip_path.is_file() {
+            let check_path = zip_path.clone();
+            let check_state = state.clone();
+            let check_task = task_id.to_string();
+            let expected = expected_sha256.map(|s| s.to_string());
+            tokio::task::spawn_blocking(move || {
+                cached_engine_zip_matches(&check_path, expected.as_deref(), || {
+                    is_cancelled(&check_state, &check_task)
+                })
+            })
+            .await
+            .unwrap_or(false)
+        } else {
+            false
+        };
+        if is_cancelled(state, task_id) {
+            return Err(AppError::Cancelled);
+        }
+        let selected_source = if reuse_cached {
+            "本地已校验缓存".to_string()
+        } else {
+            let _ = fs::remove_file(&zip_path);
+            let sources = engine_download_sources(url);
+            download_zip_with_fallback(
+                state,
+                task_id,
+                version,
+                variant,
+                asset,
+                &zip_path,
+                &sources,
+                expected_sha256,
+            )
+            .await?
+        };
         if is_cancelled(state, task_id) {
             return Err(AppError::Cancelled);
         }
@@ -1328,13 +1368,17 @@ async fn download_and_install(
             g.downloaded_bytes = downloaded;
             g.total_bytes = if g.total_bytes > 0 { g.total_bytes } else { downloaded };
             g.phase = "extracting".to_string();
-            g.message = format!("正在校验并解压引擎文件（下载线路：{}）…", selected_source);
+            g.message = format!("正在校验并解压引擎文件（来源：{}）…", selected_source);
             g.percent = 100.0;
         });
-        broadcast_line(
-            state,
-            &format!("下载完成（线路：{}），开始校验并解压引擎文件…", selected_source),
-        );
+        if reuse_cached {
+            broadcast_line(state, "复用本地已校验的引擎安装包，跳过重新下载，开始校验并解压…");
+        } else {
+            broadcast_line(
+                state,
+                &format!("下载完成（线路：{}），开始校验并解压引擎文件…", selected_source),
+            );
+        }
 
         // P-7-3：解压/落位/清理均为重文件 IO，移出 async worker 并支持条目级取消。
         let extract_zip = zip_path.clone();
@@ -1385,11 +1429,15 @@ async fn download_and_install(
     }
     .await;
 
-    // 无论成功 / 失败 / 取消：删除压缩包、临时下载目录与 staging 目录（移出 async worker）。
+    // N2：staging 无论成功/失败/取消都清理；download_dir 只在成功后删除，
+    // 失败/取消时保留分片（.part/.chunks）以支持跨会话断点续传（fastdl 会按 ETag 校验分片有效性）。
+    let succeeded = result.is_ok();
     let cleanup_download = download_dir.clone();
     let cleanup_staging = staging_dir.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        let _ = fs::remove_dir_all(&cleanup_download);
+        if succeeded {
+            let _ = fs::remove_dir_all(&cleanup_download);
+        }
         let _ = fs::remove_dir_all(&cleanup_staging);
     })
     .await;
@@ -2146,6 +2194,22 @@ mod tests {
         let apis = release_api_sources(TELA_RELEASE_API);
         assert_eq!(apis[0].url, TELA_RELEASE_API);
         assert!(apis.iter().any(|s| s.url.starts_with("https://gh-proxy.org/https://api.github.com/")));
+    }
+
+    #[test]
+    fn cached_engine_zip_reuse_requires_matching_sha256_and_respects_cancel() {
+        let root = temp_root("zipcache");
+        fs::create_dir_all(&root).unwrap();
+        let zip = root.join("engine.zip");
+        fs::write(&zip, b"verified-engine-zip-bytes").unwrap();
+        let digest = crate::fsutil::sha256_file_hex(&zip).unwrap();
+        assert!(cached_engine_zip_matches(&zip, Some(&digest), || false));
+        assert!(cached_engine_zip_matches(&zip, Some(&digest.to_ascii_uppercase()), || false));
+        assert!(!cached_engine_zip_matches(&zip, Some(&"0".repeat(64)), || false));
+        assert!(!cached_engine_zip_matches(&zip, None, || false), "无摘要时不得盲目复用");
+        assert!(!cached_engine_zip_matches(&zip, Some(&digest), || true), "取消时不得继续哈希");
+        assert!(!cached_engine_zip_matches(&root.join("missing.zip"), Some(&digest), || false));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

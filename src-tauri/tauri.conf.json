@@ -24,8 +24,11 @@
       }
     ],
     "security": {
-      "csp": null,
-      "capabilities": ["default"]
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: tela-output: http://tela-output.localhost https://tela-output.localhost; media-src 'self' data: blob: tela-output: http://tela-output.localhost https://tela-output.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "dangerousDisableAssetCspModification": ["script-src", "style-src"],
+      "capabilities": [
+        "default"
+      ]
     },
     "withGlobalTauri": true
   },
@@ -33,6 +36,8 @@
     "active": false,
     "targets": [],
     "publisher": "Tela Studio",
-    "icon": ["icons/icon.ico"]
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }

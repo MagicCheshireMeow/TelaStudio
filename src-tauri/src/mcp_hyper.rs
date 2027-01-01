@@ -18,7 +18,7 @@ use hyper::body::{Bytes, Frame, Incoming};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -41,6 +41,7 @@ pub(crate) async fn serve(
     port: u16,
     mut rx: oneshot::Receiver<()>,
     cleanup: AppState,
+    generation: u64,
 ) {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let mut tasks: JoinSet<()> = JoinSet::new();
@@ -53,7 +54,11 @@ pub(crate) async fn serve(
             accepted = listener.accept() => {
                 let (stream, _peer): (tokio::net::TcpStream, SocketAddr) = match accepted {
                     Ok(v) => v,
-                    Err(_) => continue,
+                    Err(_) => {
+                        // 避免 accept 持续失败（如句柄耗尽）时忙等烧 CPU，同时保持对 shutdown 的响应。
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
                 };
                 if tasks.len() >= MAX_CONNECTIONS {
                     drop(stream);
@@ -67,6 +72,9 @@ pub(crate) async fn serve(
                         async move { Ok::<HyperReply, Infallible>(dispatch(&app_h, port, req).await) }
                     });
                     let mut conn = http1::Builder::new()
+                        // hyper 1.x 配置 header_read_timeout 时必须显式提供 Timer；
+                        // 否则首次读取连接头会 panic（"timeout set, but no timer set"），任务被终止、MCP 所有请求失败。
+                        .timer(TokioTimer::new())
                         .header_read_timeout(HEADER_READ_TIMEOUT)
                         .serve_connection(TokioIo::new(stream), service);
                     tokio::select! {
@@ -82,12 +90,27 @@ pub(crate) async fn serve(
         }
     }
 
-    // 触发所有连接优雅关闭，并等待其完成（释放端口）。
+    // 先释放监听 socket：避免在途连接迟滞关闭时仍占着端口，导致同端口热重启在 bind 阶段失败。
+    drop(listener);
     let _ = shutdown_tx.send(true);
-    while tasks.join_next().await.is_some() {}
+    // 给在途连接短暂优雅关闭窗口；超时则中止，防止慢请求体/大产物下载把停止或同端口热重启拖死
+    // （旧实现无限 await tasks，而 start_service 同端口重启仅重试 bind 约 1 秒）。
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(400);
+    loop {
+        tokio::select! {
+            joined = tasks.join_next() => {
+                if joined.is_none() { break; }
+            }
+            _ = tokio::time::sleep_until(deadline) => {
+                tasks.abort_all();
+                while tasks.join_next().await.is_some() {}
+                break;
+            }
+        }
+    }
     let mut mcp = cleanup.mcp.write().unwrap_or_else(|p| p.into_inner());
-    mcp.running = false;
-    mcp.shutdown_tx = None;
+    // 同 axum 适配器：仅当前代际的 serve 才允许复位运行态，避免热切换清理竞态。
+    mcp.clear_running_if_generation(generation);
 }
 
 /// 单请求分派：路由 + 头投影 + 调用 core + HttpReply 转换。

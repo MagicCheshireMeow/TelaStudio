@@ -136,7 +136,40 @@ impl AppPaths {
                     return Err(AppError::invalid("禁止路径穿越 (..)"));
                 }
                 Component::CurDir => continue,
-                Component::Normal(_) => {}
+                Component::Normal(part) => {
+                    // N6：Windows 会静默剥离组件末尾的空格/点（".. " 等价于 ".."），
+                    // 且冒号可触发 NTFS 备用数据流（file.txt:stream）或盘符歧义；
+                    // 纯词法 starts_with 检查无法识别这些等价形式，必须在组件层直接拒绝。
+                    let name = part.to_string_lossy();
+                    if name.ends_with(' ') || name.ends_with('.') {
+                        return Err(AppError::invalid("路径组件不得以空格或点结尾"));
+                    }
+                    if name.contains(':') {
+                        return Err(AppError::invalid("路径组件不得包含冒号"));
+                    }
+                    // 补充 Windows 文件名校验：非法字符与控制字符、保留设备名（CON/NUL/COM1…）
+                    // 都会被 Win32 设备命名空间解释为设备而不是普通文件，需在拼接前拒绝。
+                    if name
+                        .chars()
+                        .any(|c| (c as u32) < 0x20 || matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
+                    {
+                        return Err(AppError::invalid("路径组件包含非法字符"));
+                    }
+                    let stem = name
+                        .split('.')
+                        .next()
+                        .unwrap_or("")
+                        .trim_end_matches(' ')
+                        .to_ascii_uppercase();
+                    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                        || (stem.len() == 4
+                            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                            && stem.as_bytes()[3].is_ascii_digit()
+                            && stem.as_bytes()[3] != b'0');
+                    if reserved {
+                        return Err(AppError::invalid("路径组件不得使用 Windows 保留设备名"));
+                    }
+                }
             }
         }
         let joined = base.join(rel_path);
@@ -481,6 +514,32 @@ mod tests {
         assert!(AppPaths::safe_join(base, "a/../../secret").is_err());
         assert!(AppPaths::safe_join(base, "/etc/passwd").is_err());
         assert!(AppPaths::safe_join(base, "C:\\Windows\\system.ini").is_err());
+    }
+
+    #[test]
+    fn safe_join_rejects_windows_trailing_space_dot_and_colon_components() {
+        let base = Path::new("C:/tela/outputs");
+        // N6：Win32 路径规范化会去掉组件末尾空格/点，".. " 等价于父目录。
+        assert!(AppPaths::safe_join(base, "sub/.. /secret.txt").is_err(), "尾随空格组件必须拒绝");
+        assert!(AppPaths::safe_join(base, "sub/.../secret.txt").is_err(), "尾随点组件必须拒绝");
+        assert!(AppPaths::safe_join(base, r"sub\.. \secret.txt").is_err(), "反斜杠变体同样拒绝");
+        assert!(AppPaths::safe_join(base, "dir /file.png").is_err());
+        assert!(AppPaths::safe_join(base, "file.png:ads").is_err(), "冒号/NTFS ADS 必须拒绝");
+        // 正常名称（含前导点隐藏文件、普通空格）不受影响。
+        assert!(AppPaths::safe_join(base, ".hidden/file.png").is_ok());
+        assert!(AppPaths::safe_join(base, "my folder/file.png").is_ok());
+        assert!(AppPaths::safe_join(base, "v1.2/file.png").is_ok());
+    }
+
+    #[test]
+    fn safe_join_rejects_windows_reserved_devices_and_illegal_chars() {
+        let base = Path::new("C:/tela/outputs");
+        for bad in ["CON", "sub/nul.txt", "com1/file.png", "LPT9.mp4", "bad?.png", "a*b.txt", "x|y.png", "quote\".png", "ctrl\x01.png"] {
+            assert!(AppPaths::safe_join(base, bad).is_err(), "must reject: {}", bad);
+        }
+        for ok in ["console.png", "com10.txt", "lpt0.png", "aux-name/image.png", "sub/COM0"] {
+            assert!(AppPaths::safe_join(base, ok).is_ok(), "must allow: {}", ok);
+        }
     }
 
     #[test]

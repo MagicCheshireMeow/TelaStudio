@@ -13,16 +13,16 @@
 use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// zh-CN 唯一内嵌字典（build.rs 生成，真源仍是 studio/static/locales/zh-CN.json）。
 static ZHCN_BR: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/i18n_br/zh-CN.json.br"));
 
-/// zh-CN 懒解压缓存（进程生命周期内永久）。
-static ZHCN_DICT: OnceLock<Map<String, Value>> = OnceLock::new();
+/// zh-CN 懒解压缓存（进程生命周期内永久；Arc 共享，查询文案时不再深拷贝整份字典）。
+static ZHCN_DICT: OnceLock<Arc<Map<String, Value>>> = OnceLock::new();
 
-/// 外挂语言缓存：语言 -> (文件 mtime 秒, 字典)。mtime 变化自动重读（运行期删/改文件可感知）。
-static EXTERNAL_CACHE: OnceLock<std::sync::RwLock<std::collections::HashMap<String, (u64, Map<String, Value>)>>> =
+/// 外挂语言缓存：语言 -> (文件 mtime 秒, 共享字典)。mtime 变化自动重读（运行期删/改文件可感知）。
+static EXTERNAL_CACHE: OnceLock<std::sync::RwLock<std::collections::HashMap<String, (u64, Arc<Map<String, Value>>)>>> =
     OnceLock::new();
 
 const LOCALES: &[&str] = &["zh-CN", "en", "zh-TW"];
@@ -168,6 +168,21 @@ pub fn request_language(raw: Option<&str>) -> String {
     }
 }
 
+/// Q7：locale code 安全白名单：必须以 ASCII 字母/数字开头，仅含字母/数字/`-`/`_`，
+/// 长度 1..=33，杜绝 `/`、`\`、`..`、`:` 等路径穿越或 ADS 字符。
+fn is_valid_locale_code(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    if bytes.is_empty() || bytes.len() > 33 {
+        return false;
+    }
+    if !bytes[0].is_ascii_alphanumeric() {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_')
+}
+
 /// 需求 C：locale code 规范化（用于字典键 / 外挂文件名匹配）。
 /// 已知别名归一（zh-tw/hant -> zh-TW, en-* -> en, zh-cn/zh -> zh-CN）；
 /// 其它 code（ja/ko/fr/qa-test/...）原样保留，实现任意外挂语言。
@@ -182,6 +197,19 @@ fn canonical_locale(raw: &str) -> String {
         s if s.starts_with("en") => "en".to_string(),
         _ => trimmed.to_string(),
     }
+}
+
+/// Q7：先做白名单校验再规范化；非法输入（`..`、`/`、`\`、`:`、`.` 开头、超长等）返回 None，
+/// 避免 `en/../../Cargo` 这类输入被 `starts_with("en")` 归一到合法 `en` 后绕过拦截。
+fn canonical_locale_checked(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Some("zh-CN".to_string());
+    }
+    if !is_valid_locale_code(trimmed) {
+        return None;
+    }
+    Some(canonical_locale(trimmed))
 }
 
 /// 需求 C：已知 locale code 的本地化显示名；未知 code 回 code 本身（由调用方处理）。
@@ -211,13 +239,16 @@ fn decompress_dict(br: &[u8]) -> Option<Map<String, Value>> {
 }
 
 /// zh-CN 内嵌字典（懒解压 + 永久缓存），始终可用。
-fn embedded_zhcn() -> &'static Map<String, Value> {
-    ZHCN_DICT.get_or_init(|| decompress_dict(ZHCN_BR).unwrap_or_default())
+fn embedded_zhcn() -> &'static Arc<Map<String, Value>> {
+    ZHCN_DICT.get_or_init(|| Arc::new(decompress_dict(ZHCN_BR).unwrap_or_default()))
 }
 
 /// 外挂语言文件 mtime（unix 秒）；文件不存在返回 None（用于缓存失效 + available 扫描）。
 /// `_in` 变体接收显式目录，便于测试用临时目录验证通用化，不依赖进程全局 env。
 fn external_mtime_in(locale: &str, dir: &std::path::Path) -> Option<u64> {
+    if !is_valid_locale_code(locale) {
+        return None;
+    }
     for name in [format!("{}.json.br", locale), format!("{}.json", locale)] {
         let path = dir.join(&name);
         if let Ok(meta) = std::fs::metadata(&path) {
@@ -232,6 +263,9 @@ fn external_mtime_in(locale: &str, dir: &std::path::Path) -> Option<u64> {
 }
 /// 从外挂文件读字典：优先 .json.br（brotli 解压），回落明文 .json。
 fn load_external_dict_in(locale: &str, dir: &std::path::Path) -> Option<Map<String, Value>> {
+    if !is_valid_locale_code(locale) {
+        return None;
+    }
     // 1) 压缩形态。
     let br_path = dir.join(format!("{}.json.br", locale));
     if let Ok(bytes) = std::fs::read(&br_path) {
@@ -249,21 +283,22 @@ fn load_external_dict_in(locale: &str, dir: &std::path::Path) -> Option<Map<Stri
     None
 }
 /// 外挂语言缓存访问器。
-fn external_cache() -> &'static std::sync::RwLock<std::collections::HashMap<String, (u64, Map<String, Value>)>> {
+fn external_cache() -> &'static std::sync::RwLock<std::collections::HashMap<String, (u64, Arc<Map<String, Value>>)>> {
     EXTERNAL_CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
 }
 
-/// 按语言取字典（规范化 locale）。返回 owned Map：
+/// 按语言取字典（规范化 locale）。返回共享 `Arc<Map>`（O4：查询文案不再深拷贝整份字典）：
 /// - zh-CN：内嵌 brotli，永久缓存；
 /// - 任意其它 locale（en/zh-TW/ja/ko/fr/...）：外挂文件，按 (mtime) 缓存，mtime 变化自动重读；
-/// - 外挂文件缺失/损坏：返回 None（上层降级 builtin/简体）。
-fn dict_for(locale: &str) -> Option<Map<String, Value>> {
+/// - 外挂文件缺失/损坏/非法 locale：返回 None（上层降级 builtin/简体）。
+fn dict_for(locale: &str) -> Option<Arc<Map<String, Value>>> {
     dict_for_in(locale, &external_locales_dir())
 }
 
 /// `dict_for` 的显式目录变体（测试用，避免 env 全局状态竞态）。
-fn dict_for_in(locale: &str, dir: &std::path::Path) -> Option<Map<String, Value>> {
-    let name = canonical_locale(locale);
+fn dict_for_in(locale: &str, dir: &std::path::Path) -> Option<Arc<Map<String, Value>>> {
+    // Q7：任意外挂 locale 先走白名单校验再规范化，拒绝路径穿越字符。
+    let name = canonical_locale_checked(locale)?;
     if name == "zh-CN" {
         return Some(embedded_zhcn().clone());
     }
@@ -277,24 +312,31 @@ fn dict_for_in(locale: &str, dir: &std::path::Path) -> Option<Map<String, Value>
             }
         }
     }
-    let dict = load_external_dict_in(&name, dir)?;
+    let loaded = Arc::new(load_external_dict_in(&name, dir)?);
+    // O4：并发冷启动时可能多个线程同时 miss；写锁内二次检查，若已有同 mtime 条目
+    // 则返回已缓存 Arc，避免后写者覆盖导致调用方拿到不同的 Arc 指针。
     if let Ok(mut guard) = cache.write() {
-        guard.insert(name.clone(), (mtime, dict.clone()));
+        if let Some((cached_mtime, existing)) = guard.get(&name) {
+            if *cached_mtime == mtime {
+                return Some(existing.clone());
+            }
+        }
+        guard.insert(name.clone(), (mtime, loaded.clone()));
     }
-    Some(dict)
+    Some(loaded)
 }
 
 /// `GET /api/i18n/{locale}` 响应的 data：该语言完整字典对象。
 /// 契约不变：支持 locale 返回对象，未支持返回 None（路由层 400）。
 /// zh-CN 走内嵌；en/zh-TW 走外挂文件，失败降级 builtin 子集。
 pub fn locale_json(locale: &str) -> Option<Value> {
-    let name = canonical_locale(locale);
+    let name = canonical_locale_checked(locale)?;
     if !is_supported_locale(&name) {
         return None;
     }
     if let Some(dict) = dict_for(&name) {
         if !dict.is_empty() {
-            return Some(Value::Object(dict));
+            return Some(Value::Object((*dict).clone()));
         }
     }
     // 需求 C：只有 zh-CN（内嵌兜底语言）在解压失败时回内置最小字典。
@@ -332,8 +374,12 @@ fn available_locales_in(dir: &std::path::Path) -> Vec<Value> {
             if code.is_empty() || code == "zh-CN" || code.eq_ignore_ascii_case("zh-cn") {
                 continue; // zh-CN 内嵌，避免重复项
             }
+            // Q7：文件名提取出的 code 先做白名单校验，再规范化（避免 en.evil 被归一到 en）。
+            if !is_valid_locale_code(&code) {
+                continue;
+            }
             let code = canonical_locale(&code);
-            if code == "zh-CN" {
+            if code == "zh-CN" || !is_valid_locale_code(&code) {
                 continue;
             }
             if !codes.contains(&code) {
@@ -415,8 +461,13 @@ pub fn is_supported_locale(locale: &str) -> bool {
 
 /// `is_supported_locale` 的显式目录变体（测试用）。
 fn is_supported_locale_in(locale: &str, dir: &std::path::Path) -> bool {
-    let name = canonical_locale(locale);
-    name == "zh-CN" || external_mtime_in(&name, dir).is_some()
+    let Some(name) = canonical_locale_checked(locale) else {
+        return false;
+    };
+    if name == "zh-CN" {
+        return true;
+    }
+    external_mtime_in(&name, dir).is_some()
 }
 
 #[cfg(test)]
@@ -585,6 +636,42 @@ mod tests {
         let list = available_locales_in(&root);
         assert!(list.iter().any(|x| x["locale"] == "qa-br" && x["source"] == "external"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn q7_locale_path_traversal_is_rejected() {
+        let dir = source_locales_dir();
+        let long_code = "a".repeat(40);
+        let bad = [
+            "../en",
+            "..\\en",
+            "en/../../Cargo",
+            "en\\..\\..\\Cargo",
+            "..",
+            ".hidden",
+            "en:stream",
+            long_code.as_str(),
+        ];
+        for code in bad {
+            assert!(!is_valid_locale_code(code), "非法 locale code 必须拒绝: {}", code);
+            assert!(!is_supported_locale_in(code, &dir), "非法 locale 不得视为受支持: {}", code);
+            assert!(dict_for_in(code, &dir).is_none(), "非法 locale 不得读取任何字典文件: {}", code);
+            assert!(locale_json(code).is_none(), "locale_json 对非法 locale 必须返回 None: {}", code);
+        }
+        assert!(is_valid_locale_code("zh-CN"));
+        assert!(is_valid_locale_code("qa-test"));
+        assert!(is_supported_locale_in("en", &dir));
+    }
+
+    #[test]
+    fn o4_dict_cache_returns_shared_arc_without_deep_clone() {
+        let dir = source_locales_dir();
+        let en_a = dict_for_in("en", &dir).expect("en");
+        let en_b = dict_for_in("en", &dir).expect("en cached");
+        assert!(Arc::ptr_eq(&en_a, &en_b), "外挂字典命中缓存必须复用同一 Arc，避免 message() 深拷贝");
+        let zh_a = dict_for_in("zh-CN", &dir).expect("zh-CN");
+        let zh_b = dict_for_in("zh-CN", &dir).expect("zh-CN cached");
+        assert!(Arc::ptr_eq(&zh_a, &zh_b), "内嵌字典必须共享同一 Arc");
     }
 
     #[test]

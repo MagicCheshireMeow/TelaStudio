@@ -554,6 +554,8 @@ pub struct BatchQueueController {
     next_id_seq: Mutex<u64>,
     /// 事件总线（由 AppState::new 绑定；单测中可为 None）。
     events: Mutex<Option<Arc<EventBus>>>,
+    /// O5：系统任务释放通知，供下载队列 drainer 等资源占用解除（替代固定 200ms 空轮询）。
+    task_released: tokio::sync::Notify,
 }
 
 struct QueueInner {
@@ -644,7 +646,14 @@ impl BatchQueueController {
             completion_seq: AtomicU64::new(0),
             next_id_seq: Mutex::new(0),
             events: Mutex::new(None),
+            task_released: tokio::sync::Notify::new(),
         }
+    }
+
+    /// O5：等待任一系统任务释放（或超时）。`notify_waiters` 只在已有等待者时生效，
+    /// 因此调用方须配合有上限的超时重试，既能在释放瞬间立刻唤醒，也不会丢唤醒。
+    pub async fn wait_for_task_release(&self, max: std::time::Duration) {
+        let _ = tokio::time::timeout(max, self.task_released.notified()).await;
     }
 
     /// 由 AppState::new 注入事件总线；系统任务变更时广播 additive 字段。
@@ -711,7 +720,8 @@ impl BatchQueueController {
     /// 取下一个待执行任务并置为 active；暂停或无 pending 时返回 None。
     pub fn begin_next(&self) -> Option<Task> {
         let mut guard = self.lock_inner();
-        if guard.paused || guard.system_busy {
+        // Q1 二道防线：已有 active 时绝不覆盖（worker 单例守卫之外的兜底）。
+        if guard.paused || guard.system_busy || guard.active.is_some() {
             return None;
         }
         let mut item = guard.pending.pop_front()?;
@@ -1057,6 +1067,7 @@ impl BatchQueueController {
                 .unwrap_or_default();
             task.kind.changes_environment()
         };
+        self.task_released.notify_waiters();
         self.broadcast_system_tasks(self.system_tasks_public(), env_changed);
         true
     }

@@ -29,7 +29,13 @@ pub(crate) fn build_router(server_state: McpServerState) -> Router {
 }
 
 /// 启动 axum 服务（绑 listener，graceful_shutdown 由 rx 触发，释放端口）。
-pub(crate) async fn serve(listener: TcpListener, router: Router, cleanup: AppState, rx: oneshot::Receiver<()>) {
+pub(crate) async fn serve(
+    listener: TcpListener,
+    router: Router,
+    cleanup: AppState,
+    rx: oneshot::Receiver<()>,
+    generation: u64,
+) {
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {
             let _ = rx.await;
@@ -37,8 +43,9 @@ pub(crate) async fn serve(listener: TcpListener, router: Router, cleanup: AppSta
         .await
         .ok();
     if let Ok(mut mcp) = cleanup.mcp.write() {
-        mcp.running = false;
-        mcp.shutdown_tx = None;
+        // 热切换后旧 serve 可能晚于新服务完成清理；仅当仍是当前代际才复位，
+        // 否则会把 running 置 false 并丢弃新服务的 shutdown_tx（触发新服务退出）。
+        mcp.clear_running_if_generation(generation);
     }
 }
 

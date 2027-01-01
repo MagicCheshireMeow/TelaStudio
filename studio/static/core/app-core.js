@@ -2093,6 +2093,18 @@ function updateStepSummaries() {
 }
 
 document.addEventListener('click', (e) => {
+  // Q9：以 data-* 属性 + 事件委托替代把用户可控字符串拼进内联 onclick 的 JS 字面量。
+  const rmBtn = e.target.closest('[data-refmod-delete]');
+  if (rmBtn) {
+    deleteRefmodByName(rmBtn.getAttribute('data-refmod-delete') || '');
+    return;
+  }
+  const dirBtn = e.target.closest('[data-mgr-dir]');
+  if (dirBtn) {
+    const dirInp = document.getElementById('mgrDirInput');
+    if (dirInp) dirInp.value = dirBtn.getAttribute('data-mgr-dir') || '';
+    return;
+  }
   const hd = e.target.closest('#proView .card > .pipe-hd');
   if (!hd) return;
   const op = e.target.closest('button, a, select, input, summary, label');
@@ -5336,7 +5348,7 @@ function renderRefmodModalExisting() {
         <span class="badge b-blue">${esc(r.concept || 'latent')}</span>
         <span class="sub mono">${r.size_mb}M${r.from_fallback ? ' · 只读' : ''}</span>
       </div>
-      ${r.from_fallback ? '<span class="sub">外部只读</span>' : `<button type="button" class="btn btn-sm" style="color:var(--red);" onclick="deleteRefmodByName('${esc(r.name)}')">删除文件</button>`}
+      ${r.from_fallback ? '<span class="sub">外部只读</span>' : `<button type="button" class="btn btn-sm" style="color:var(--red);" data-refmod-delete="${esc(r.name)}">删除文件</button>`}
     </div>`).join('');
 }
 
@@ -10090,7 +10102,7 @@ function renderModelManager() {
       const drive = String(d?.drive || d?.name || '');
       const defaultDir = String(d?.default_dir || d?.path || '');
       const freeGb = Number(d?.free_gb || 0);
-      return `<button class="pill" onclick="document.getElementById('mgrDirInput').value='${esc(defaultDir.replace(/\\/g,'\\\\'))}'">${esc(drive)} 剩余 ${freeGb}G</button>`;
+      return `<button type="button" class="pill" data-mgr-dir="${esc(defaultDir)}">${esc(drive)} 剩余 ${freeGb}G</button>`;
     }).join('');
     _setHtmlCached(drivesRow, drivesHtml, drivesHtml);
   }
@@ -11068,7 +11080,8 @@ async function saveSettings() {
         return toast(`手动系统内存上限允许范围为 4 ~ ${maxRam} GB`);
       }
     }
-    const mcpPortRaw = Number(document.getElementById('cfgMcpPort')?.value || 0);
+    // Q3：MCP LAN 端口由设置页专属「应用」按钮走 /api/mcp 配置流程；通用保存不再顺带写 mcp_lan_port，
+    // 避免在用户不知情时热重启 MCP 服务。这里只保存通用设置字段。
     // These three fields were removed from settings; preserve their stored values instead of clearing them.
     const modelsDirEl = document.getElementById('cfgModelsDir');
     const modelSourceEl = document.getElementById('cfgModelSource');
@@ -11097,9 +11110,6 @@ async function saveSettings() {
       queue_notify_sound: document.getElementById('cfgQueueNotifySound')?.checked !== false,
       queue_notify_desktop: document.getElementById('cfgQueueNotifyDesktop')?.checked === true
     };
-    if (Number.isInteger(mcpPortRaw) && mcpPortRaw >= 1024 && mcpPortRaw <= 65535) {
-      payload.mcp_lan_port = mcpPortRaw;
-    }
     await apiJson('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
     closeModal('settingsModal');
     await loadStatus();
@@ -11332,6 +11342,47 @@ async function openEngineModalFromAbout() {
 
 function syncUpdateMetaFromStatus() {
   if (document.getElementById('updateModal')?.classList.contains('open')) renderUpdateModal();
+}
+
+/* 更新说明来自 GitHub Release 正文（Markdown）；以纯文本方式去除控制标记，
+   避免关于弹窗里直接暴露 `##` 标题、Markdown 图片/链接语法。 */
+function formatReleaseNotesForDisplay(raw) {
+  if (!raw) return '';
+  const inline = (s) => String(s)
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const alt = tag.match(/\balt\s*=\s*["']([^"']*)["']/i);
+      return alt && alt[1] ? '［图片：' + alt[1] + '］' : '［图片］';
+    })
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => (alt ? '［图片：' + alt + '］' : '［图片］'))
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+  const out = [];
+  const pushLine = (prefix, content) => {
+    const text = inline(content);
+    if (text) out.push(prefix + text);
+  };
+  for (const rawLine of String(raw).replace(/\r\n?/g, '\n').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
+    if (/^([-*_])\1{2,}$/.test(line)) continue;
+    let m = line.match(/^#{1,6}\s+(.*)$/);
+    if (m) { pushLine('', m[1]); continue; }
+    m = line.match(/^>\s?(.*)$/);
+    if (m) { pushLine('', m[1]); continue; }
+    m = line.match(/^[-*+]\s+(.*)$/);
+    if (m) { pushLine('• ', m[1]); continue; }
+    pushLine('', line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function renderUpdateModal() {
@@ -11629,7 +11680,7 @@ function renderAppUpdateCard() {
   }
   const notesEl = document.getElementById('updAppNotes');
   if (notesEl) {
-    const notes = d.active ? '' : (st.release_notes || '');
+    const notes = d.active ? '' : formatReleaseNotesForDisplay(st.release_notes || '');
     notesEl.textContent = notes;
     notesEl.style.display = notes ? '' : 'none';
   }

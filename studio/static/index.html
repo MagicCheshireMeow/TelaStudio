@@ -7,25 +7,9 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="alternate icon" type="image/x-icon" href="./favicon.svg" />
 <title>Tela Studio</title>
-<script data-theme-init>
-(() => {
-  try {
-    const pref = localStorage.getItem('tela.ui.theme') || 'light';
-    const dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
-  } catch {}
-})();
-</script>
-<script data-skin-init>
-(() => {
-  try {
-    const stored = localStorage.getItem('tela.ui.skin');
-    document.documentElement.dataset.skin = stored === 'instrument-desk' ? 'instrument-desk' : 'precision';
-  } catch {
-    document.documentElement.dataset.skin = 'precision';
-  }
-})();
-</script>
+<!-- CSP(Q11): 早期主题/皮肤初始化改为外部脚本，index.html 不再含 inline script；
+     否则 Tauri 会为 inline script 注入 sha256 到 script-src，按 CSP 规范使 'unsafe-inline' 失效。 -->
+<script src="./core/theme-init.js"></script>
 <link rel="stylesheet" href="./i18n.css" />
 <link rel="stylesheet" href="./core/shared.css" />
 <script src="./i18n.js"></script>

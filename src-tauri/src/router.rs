@@ -387,6 +387,14 @@ pub async fn dispatch(
             if snap.tela_models_persist {
                 let _ = crate::env_fix::set_persistent_models(Some(&snap.models_dir));
             }
+            // Q3：若通用设置携带 MCP 字段（mcp_lan_port/enabled/token/firewall），
+            // 立即复用 mcp::apply_runtime_from_config 热同步运行时，避免配置与真实监听漂移。
+            let touched_mcp = ["mcp_lan_port", "mcp_lan_enabled", "mcp_lan_token", "mcp_firewall_enabled"]
+                .iter()
+                .any(|k| body.get(*k).map(|v| !v.is_null()).unwrap_or(false));
+            if touched_mcp {
+                crate::mcp::apply_runtime_from_config(&state).await?;
+            }
             // P1-3：配置变更（尤其 models_dir/extra dirs）使模型扫描与稳定子对象缓存失效。
             state.invalidate_models_scan();
             if let Ok(mut g) = state.status_static_cache.write() { *g = None; }
@@ -790,8 +798,6 @@ mod tests {
     use crate::paths::AppPaths;
 
     #[tokio::test]
-    async fn blocking_routes_run_inside_tokio_runtime() {
-    #[tokio::test]
     async fn download_models_route_queues_instead_of_busy_error() {
         use crate::paths::AppPaths;
         let root = std::env::temp_dir().join(format!("tela_router_dlq_{}", std::process::id()));
@@ -830,6 +836,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    #[tokio::test]
+    async fn blocking_routes_run_inside_tokio_runtime() {
         // P0-2 回归：在 tokio 运行时内走 spawn_blocking 的同步路由仍正常返回。
         let root = std::env::temp_dir().join(format!("tela_router_blocking_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&root);

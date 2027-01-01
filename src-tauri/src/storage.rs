@@ -336,7 +336,11 @@ pub fn deduplicate(state: &AppState, body: &Value) -> AppResult<Value> {
 }
 
 /// 重建 uploads 的 SHA-256 索引（与 media::handle_upload 使用的索引同构）。
+/// 与上传收尾共用 `UPLOAD_INDEX_LOCK`，并原子写入，避免并发上传时索引被旧快照覆盖。
 fn rebuild_upload_index(paths: &AppPaths) {
+    let _guard = crate::media::UPLOAD_INDEX_LOCK
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
     let mut index: Map<String, Value> = Map::new();
     if let Ok(entries) = fs::read_dir(&paths.upload_dir) {
         for e in entries.flatten() {
@@ -350,7 +354,7 @@ fn rebuild_upload_index(paths: &AppPaths) {
         }
     }
     let payload = serde_json::to_string_pretty(&Value::Object(index)).unwrap_or_default();
-    let _ = fs::write(&paths.upload_index_file, payload);
+    let _ = crate::fsutil::atomic_write(&paths.upload_index_file, payload.as_bytes());
 }
 
 #[cfg(test)]
