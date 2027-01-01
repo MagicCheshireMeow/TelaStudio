@@ -284,7 +284,7 @@ html[data-skin="instrument-desk"] .bezel-mid {
 html[data-skin="instrument-desk"] .winbtns {
   display: flex;
   height: 40px;
-  margin-left: 6px;
+  margin-left: auto;
   flex: none;
 }
 html[data-skin="instrument-desk"] .winbtns button {
@@ -2631,8 +2631,7 @@ html[data-skin="instrument-desk"][data-theme="dark"] .gal-star.on {
   html[data-skin="instrument-desk"] .bezel .brand {
     width: auto;
   }
-  html[data-skin="instrument-desk"] .brand-ver,
-  html[data-skin="instrument-desk"] .bezel-mid {
+  html[data-skin="instrument-desk"] .brand-ver {
     display: none;
   }
   html[data-skin="instrument-desk"] .rail .rail-top {
