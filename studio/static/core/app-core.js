@@ -482,7 +482,9 @@ function setRailCollapsed(collapsed, persist = false) {
   syncHwDockToggleState();
   const btn = document.getElementById('btnRailCollapse');
   if (btn) {
-    const label = c ? '展开' : '折叠';
+    const key = c ? '展开' : '折叠';
+    const label = i18nValue(key, key);
+    btn.setAttribute('data-title-key', key);
     btn.setAttribute('title', label);
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-expanded', c ? 'false' : 'true');
@@ -1184,7 +1186,7 @@ async function clearPromptLibrary(scope = 'all', opts = {}) {
   const total = sc === 'saved' ? counts.saved : (sc === 'temp' ? counts.temp : counts.all);
   if (!total) return { ok: false, empty: true, saved: 0, temp: 0 };
   if (!(opts && opts.skipConfirm)) {
-    const label = sc === 'saved' ? I18n.text('全部已保存提示词') : (sc === 'temp' ? I18n.text('全部临时提示词') : I18n.text('全部提示词（已保存与临时）'));
+    const label = sc === 'saved' ? '全部已保存提示词' : (sc === 'temp' ? '全部临时提示词' : '全部提示词（已保存与临时）');
     const msg = I18n.text('确定一键清空' + label + '？共 ' + total + ' 条，无法恢复。');
     if (!(await appConfirm(msg, { confirmText: I18n.text('一键清空'), title: I18n.text('请确认'), danger: true }))) {
       return { ok: false, canceled: true, saved: 0, temp: 0 };
@@ -10335,9 +10337,9 @@ async function refreshSourceProbe(force = true) {
     const res = await apiJson('/api/probe' + (force ? '?force=1' : ''), { method: 'GET' });
     const parts = (res || []).filter(r => r.available)
       .map(r => `${r.label} ${r.latency_ms}ms ✓`);
-    if (badge) badge.textContent = parts.length ? parts.join(' · ') : I18n.text('源探测均失败，已按默认顺序尝试');
+    if (badge) badge.textContent = parts.length ? parts.join(' · ') : I18n.t('model_source.probe_failed');
   } catch {
-    if (badge) badge.textContent = I18n.text('源探测均失败，已按默认顺序尝试');
+    if (badge) badge.textContent = I18n.t('model_source.probe_failed');
   }
 }
 
@@ -11230,7 +11232,7 @@ function renderEngineModal() {
   const variant = hw.recommended_variant || (st.asset && st.asset.variant) || '';
   const assetName = (st.asset && st.asset.name) || hw.recommended_asset || '--';
   setText('engineAssetName', (variant ? variant + ' · ' : '') + assetName);
-  setText('engineSummary', st.summary || engineTr('引擎状态未知'));
+  setText('engineSummary', engineTr(st.summary || '引擎状态未知'));
   const hwParts = [];
   if (hw.has_gpu) {
     hwParts.push(hw.gpu_name || 'NVIDIA GPU');
@@ -11241,17 +11243,17 @@ function renderEngineModal() {
     hwParts.push(engineTr('未检测到 NVIDIA 显卡'));
   }
   setText('engineHwSummary', hwParts.join(' · '));
-  setText('engineHwReason', hw.reason || '');
+  setText('engineHwReason', engineTr(hw.reason || ''));
   const warnEl = document.getElementById('engineHwWarning');
   if (warnEl) {
-    const warnTxt = hw.warning || '';
+    const warnTxt = engineTr(hw.warning || '');
     warnEl.textContent = warnTxt;
     warnEl.style.display = warnTxt ? '' : 'none';
   }
   const remoteHint = document.getElementById('engineRemoteHint');
   if (remoteHint) {
     if (st.remote_checked === false) {
-      remoteHint.textContent = engineTr('无法连接 GitHub 检查最新版本，已使用内置基准版本：') + (st.remote_error || '');
+      remoteHint.textContent = engineTr('无法连接 GitHub 检查最新版本，已使用内置基准版本：') + engineTr(st.remote_error || '');
       remoteHint.style.display = '';
     } else {
       remoteHint.style.display = 'none';
@@ -11284,8 +11286,8 @@ function renderEngineModal() {
     const pct = !inst.active && phase === 'done' ? 100 : Math.max(0, Math.min(100, rawPct));
     if (bar) bar.style.width = pct + '%';
     if (ptxt) {
-      if (phase === 'error') ptxt.textContent = inst.error || inst.message || engineTr('安装失败');
-      else ptxt.textContent = inst.message || engineTr('等待开始…');
+      if (phase === 'error') ptxt.textContent = engineTr(inst.error || inst.message || '安装失败');
+      else ptxt.textContent = engineTr(inst.message || '等待开始…');
     }
   }
 }
@@ -11435,12 +11437,12 @@ function renderUpdateModal() {
     if (hw.has_gpu) {
       if (hw.gpu_name) parts.push(hw.gpu_name);
       if (hw.gpu_cc) parts.push('sm_' + hw.gpu_cc);
-      if (hw.recommended_variant) parts.push('推荐 ' + hw.recommended_variant);
-      if (hw.warning) parts.push(hw.warning);
+      if (hw.recommended_variant) parts.push(engineTr('推荐') + ' ' + hw.recommended_variant);
+      if (hw.warning) parts.push(engineTr(hw.warning));
     } else if (hw.warning) {
-      parts.push(hw.warning);
+      parts.push(engineTr(hw.warning));
     } else if (es && es.asset && es.asset.variant) {
-      parts.push('推荐 ' + es.asset.variant);
+      parts.push(engineTr('推荐') + ' ' + es.asset.variant);
     }
     hwEl.textContent = parts.join(' · ');
   }

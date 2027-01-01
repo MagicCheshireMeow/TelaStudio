@@ -379,11 +379,20 @@ pub fn mime_from_artifact_path(path: &std::path::Path) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "tif" | "tiff" => "image/tiff",
         "mp4" => "video/mp4",
         "webm" => "video/webm",
         "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "m4v" => "video/x-m4v",
         "wav" => "audio/wav",
         "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        "ogg" => "audio/ogg",
         "json" => "application/json",
         "txt" | "log" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
@@ -1076,5 +1085,19 @@ mod r5_sanitize_tests {
         }
         let safe_list = p["safe_list"].as_array().expect("safe_list");
         assert_eq!(safe_list, &vec![json!("ok"), json!(3)]);
+    }
+}
+#[cfg(test)]
+mod artifact_mime_tests {
+    use super::*;
+
+    #[test]
+    fn artifact_mime_covers_gallery_and_audio_formats() {
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.mkv")), "video/x-matroska");
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.webm")), "video/webm");
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.flac")), "audio/flac");
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.m4a")), "audio/mp4");
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.ogg")), "audio/ogg");
+        assert_eq!(mime_from_artifact_path(std::path::Path::new("x.bin")), "application/octet-stream");
     }
 }

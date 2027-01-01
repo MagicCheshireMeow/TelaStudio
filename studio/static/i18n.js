@@ -17,6 +17,10 @@
   let language = /^zh-(?:tw|hant)(?:-|$)/i.test(globalThis.navigator?.language || '') ? 'zh-TW' : 'zh-CN';
   let dictionaries = {};
   let messagePatterns = {};
+  // 占位模板 key（如「第 {} 镜」「正在上传（{pct}%）」）预编译为捕获正则：
+  // 运行时文本会被插值成实际内容，仍需命中词典，避免英文界面退化为中英混排。
+  const placeholderPatterns = {};
+
   let observer;
   const subscribers = new Set();
   // 保护片段改为自包含 token（\ue000u<encodeURIComponent>\ue001），restore 直接解码，不再依赖全局只增不减的 Map；
@@ -55,20 +59,43 @@
     const dictionary = dictionaries[language] || {};
     const trimmed = source.trim();
     if (Object.hasOwn(dictionary, trimmed)) return restore(source.replace(trimmed, dictionary[trimmed]));
+    // Stash explicit I18n.protect() tokens first: filename protection below must not split their payload.
+    const protectedValues = [];
+    source = source.replace(/\ue000u([^\ue001]*)\ue001/g, (whole, encoded) => {
+      let decoded = whole;
+      try { decoded = decodeURIComponent(encoded); } catch { /* Keep raw token text on malformed payload. */ }
+      protectedValues.push(decoded);
+      return `\ue004p${protectedValues.length - 1}\ue005`;
+    });
     // File paths and filenames are data, even when they contain Chinese UI words.
     const saved = [];
-    source = source.replace(/(?:[A-Za-z]:[\\/]|https?:\/\/)[^\s<>"'）)，。：；！？、】》]+|[^\s<>"'\\/]+\.(?:safetensors|gguf|json|png|jpg|jpeg|webp|mp4|mov|mkv|wav|mp3|flac|m4a|ogg)\b/gi,
+    source = source.replace(/(?:[A-Za-z]:[\\/]|https?:\/\/)[^\s<>"'）)，。：；！？、】》]+|[^\s<>"'\\/:：，。；！？、（）「」『』【】《》]+\.(?:safetensors|gguf|json|png|jpg|jpeg|webp|bmp|gif|tif|tiff|avif|mp4|mov|mkv|webm|avi|m4v|wav|mp3|flac|m4a|ogg)\b/gi,
       value => { saved.push(value); return `\ue002${saved.length - 1}\ue003`; });
+    const finish = value => restore(value)
+      .replace(/\ue004p(\d+)\ue005/g, (_, i) => protectedValues[Number(i)] ?? '')
+      .replace(/\ue002(\d+)\ue003/g, (_, index) => saved[index] ?? '');
+    // 先把带占位符的模板 key 匹配到运行时插值文本（如「第 3 镜」→「Shot 3」），再做常规整句/词典替换。
+    const templates = placeholderPatterns[language];
+    if (templates) {
+      for (const tpl of templates) {
+        source = source.replace(tpl.re, (...args) => {
+          const captures = args.slice(1, 1 + tpl.slots);
+          let idx = 0;
+          return tpl.value.replace(/\{[A-Za-z0-9_]*\}/g, () => captures[idx++] ?? '');
+        });
+      }
+    }
     // Prefer complete contextual messages, including when surrounded by icons or punctuation.
     const pattern = messagePatterns[language];
+
     if (language === 'zh-TW') {
       // Keep Chinese punctuation and spacing, and restore protected values verbatim.
       const translated = pattern ? source.replace(pattern, key => dictionary[key] ?? key) : source;
-      return restore(translated).replace(/\ue002(\d+)\ue003/g, (_, index) => saved[index]);
+      return finish(translated);
     }
     if (pattern) source = source.replace(pattern, message => dictionary[message]);
     // Technical terms, numbers and model identifiers stay intact between translated clauses.
-    return restore(source.replace(han, phrase => {
+    return finish(source.replace(han, phrase => {
       if (Object.hasOwn(dictionary, phrase)) return ` ${dictionary[phrase]} `;
       missing.add(phrase);
       return phrase;
@@ -77,7 +104,7 @@
       .replace(/[（「『]/g, '(').replace(/[）」』]/g, ')')
       .replace(/、/g, ', ').replace(/[^\S\r\n]+/g, ' ')
       .replace(/ +([,.;:!?)])/g, '$1').replace(/([(]) +/g, '$1')
-      .replace(/^ | $/g, '')).replace(/\ue002(\d+)\ue003/g, (_, index) => saved[index]);
+      .replace(/^ | $/g, ''));
   }
 
   function update(node, key, read, write) {
@@ -259,7 +286,19 @@
       if (locale === 'zh-TW') parts.push('[\\u3400-\\u9fff]+');
       messagePatterns[locale] = new RegExp(parts.join('|'), 'g');
     }
+    const templates = Object.keys(dict)
+      .filter(key => /[\u3400-\u9fff]/.test(key) && /\{[A-Za-z0-9_]*\}/.test(key))
+      .sort((a, b) => b.length - a.length);
+    placeholderPatterns[locale] = templates.map(key => {
+      let slots = 0;
+      const parts = key.split(/(\{[A-Za-z0-9_]*\})/g).map(part => {
+        if (/^\{[A-Za-z0-9_]*\}$/.test(part)) { slots += 1; return '([^\\r\\n]+?)'; }
+        return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      });
+      return { re: new RegExp(parts.join(''), 'g'), slots, value: String(dict[key] ?? '') };
+    });
   }
+
 
   // P0-4：按语言懒加载——已加载则跳过，未加载则 fetch 后构建正则；重复调用共享同一 Promise。
   const loading = {};

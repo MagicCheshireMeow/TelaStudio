@@ -543,7 +543,7 @@
         <strong style="font-size:15.5px;" id="engineModalTitle">检测 Tela 引擎</strong>
         <span class="badge" id="engineBadge">检测中</span>
       </div>
-      <button type="button" class="btn btn-sm" onclick="closeModal('engineModal')">关闭</button>
+      <button type="button" class="btn btn-sm" onclick="closeModal('engineModal')" data-i18n-key="action.close">关闭</button>
     </div>
     <div class="modal-b">
       <div class="notice-box" id="engineSummary" data-i18n-skip>正在检测本机 tela/bin/tela.exe 与最新版本…</div>
@@ -681,7 +681,7 @@
   <div class="modal" style="max-width:520px;">
     <div class="modal-h">
       <div style="font-size:15px;font-weight:700;color:var(--red);">完整性校验告警</div>
-      <button type="button" class="btn btn-sm" onclick="closeModal('integrityAlarmModal')">关闭</button>
+      <button type="button" class="btn btn-sm" onclick="closeModal('integrityAlarmModal')" data-i18n-key="action.close">关闭</button>
     </div>
     <div class="modal-b" style="gap:10px;">
       <div class="notice-box" id="integrityAlarmReason" style="border-color:rgba(220,38,38,.4);"></div>
@@ -705,7 +705,7 @@
       <span class="sub prompt-expand-title" id="promptExpandTitle" data-i18n-skip></span>
       <span class="sub mono" id="promptExpandCount">0 字 · 0 段</span>
       <button type="button" class="btn btn-sm btn-blue" onclick="commitPromptExpand()">确认并返回主工作台</button>
-      <button type="button" class="btn btn-sm" onclick="closeModal('promptExpandModal')">关闭</button>
+      <button type="button" class="btn btn-sm" onclick="closeModal('promptExpandModal')" data-i18n-key="action.close">关闭</button>
     </div>
     <div class="modal-b">
       <textarea id="promptExpandArea" class="prompt-expand-area" rows="18" style="width:100%;" oninput="onPromptExpandInput()" placeholder="在此从容编写精细提示词...（双击提示词输入框空白处也可打开本窗口；支持 @ 引用补全，内容与原输入框实时双向同步，Ctrl+Enter 快捷完成）"></textarea>

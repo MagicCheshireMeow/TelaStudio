@@ -385,7 +385,7 @@ pub fn parse_comfy(body: &Value) -> AppResult<Value> {
     let name = params
         .get("checkpoint")
         .and_then(|v| v.as_str())
-        .map(|s| s.split('/').last().unwrap_or(s).to_string())
+        .map(|s| s.rsplit('/').next().unwrap_or(s).to_string())
         .unwrap_or_else(|| "ComfyUI 配方".to_string());
     Ok(json!({
         "ok": true,

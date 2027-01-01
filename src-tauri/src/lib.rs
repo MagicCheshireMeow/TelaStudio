@@ -524,14 +524,37 @@ fn mime_from_path(path: &Path) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
         "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "tif" | "tiff" => "image/tiff",
         "mp4" => "video/mp4",
         "webm" => "video/webm",
         "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "m4v" => "video/x-m4v",
         "wav" => "audio/wav",
         "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        "ogg" => "audio/ogg",
         "json" => "application/json",
         "txt" | "log" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
+#[cfg(test)]
+mod mime_tests {
+    use super::*;
 
+    #[test]
+    fn mime_from_path_covers_all_supported_upload_media() {
+        assert_eq!(mime_from_path(Path::new("a.mkv")), "video/x-matroska");
+        assert_eq!(mime_from_path(Path::new("a.webm")), "video/webm");
+        assert_eq!(mime_from_path(Path::new("a.flac")), "audio/flac");
+        assert_eq!(mime_from_path(Path::new("a.m4a")), "audio/mp4");
+        assert_eq!(mime_from_path(Path::new("a.ogg")), "audio/ogg");
+        assert_eq!(mime_from_path(Path::new("a.avif")), "image/avif");
+        assert_eq!(mime_from_path(Path::new("a.bin")), "application/octet-stream");
+    }
+}

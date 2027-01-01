@@ -422,7 +422,7 @@ impl ExternalAllowList {
 
     /// N5：`__external__/` token 的收紧校验——仅允许「画廊作品媒体文件」：
     /// 1. 路径必须在 outputs 或已登记外部输出目录内（`allows`）；
-    /// 2. 扩展名必须在画廊媒体白名单内（png/jpg/jpeg/webp/mp4，与扫描/缩略图同源），
+    /// 2. 扩展名必须在画廊媒体白名单内（png/jpg/jpeg/webp/mp4/mov/mkv/webm，与扫描/缩略图同源），
     ///    防止借外部 token 删除 `.json/.exe/.dll` 等非作品文件；
     /// 3. 位于 outputs 内时只允许四个作品桶 `images/videos/swaps/upscales` 下的文件，
     ///    拒绝 outputs 根下保留文件（`_generated_works.json` / `_external_output_dirs.json`）、
@@ -1461,7 +1461,7 @@ fn upscale_source_url(paths: &AppPaths, raw_path: &str, materialize_external: bo
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !["png", "jpg", "jpeg", "webp", "mp4", "mov", "webm"].contains(&ext.as_str()) {
+    if !["png", "jpg", "jpeg", "webp", "mp4", "mov", "mkv", "webm"].contains(&ext.as_str()) {
         return (String::new(), String::new());
     }
     let name = normalized_path
@@ -2374,13 +2374,13 @@ fn gallery_kind_norm(kind: &str) -> Option<&'static str> {
 }
 
 fn gallery_ext_allowed(ext: &str) -> bool {
-    ["png", "jpg", "jpeg", "webp", "mp4"].contains(&ext)
+    ["png", "jpg", "jpeg", "webp", "mp4", "mov", "mkv", "webm"].contains(&ext)
 }
 
 fn infer_gallery_kind_from_ext(ext: &str) -> Option<&'static str> {
     match ext {
         "png" | "jpg" | "jpeg" | "webp" => Some("image"),
-        "mp4" => Some("video"),
+        "mp4" | "mov" | "mkv" | "webm" => Some("video"),
         _ => None,
     }
 }
@@ -3907,5 +3907,21 @@ mod tests {
         assert!(!outputs.join("images/good.png").exists());
         assert!(!outputs.join("images/good.meta.json").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+}
+#[cfg(test)]
+mod gallery_extension_tests {
+    use super::*;
+
+    #[test]
+    fn gallery_media_whitelist_matches_thumbnail_and_upscale_formats() {
+        for ext in ["png", "jpg", "jpeg", "webp", "mp4", "mov", "mkv", "webm"] {
+            assert!(gallery_ext_allowed(ext), "{ext} 应被画廊接受");
+        }
+        assert_eq!(infer_gallery_kind_from_ext("mov"), Some("video"));
+        assert_eq!(infer_gallery_kind_from_ext("mkv"), Some("video"));
+        assert_eq!(infer_gallery_kind_from_ext("webm"), Some("video"));
+        assert!(!gallery_ext_allowed("exe"));
+        assert!(!gallery_ext_allowed("json"));
     }
 }

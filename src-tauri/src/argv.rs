@@ -4257,9 +4257,8 @@ fn resolve_lora_spec(params: &Value, kind: TaskKind, resolved_ckpt: &str, scan: 
         return "none".to_string();
     }
     // hybrid (fl2va+ref2va) 底座按 ref2va 解析（v0.5.3 #61：不再误退 25 步）。
-    let want_role = if ckpt_low.contains("hybrid") {
-        "ref2va"
-    } else if ckpt_low.contains("ref2v")
+    let want_role = if ckpt_low.contains("hybrid")
+        || ckpt_low.contains("ref2v")
         || ckpt_low.contains("ref2va")
         || ckpt_low.contains("singularity")
         || ckpt_low.contains("omniref")

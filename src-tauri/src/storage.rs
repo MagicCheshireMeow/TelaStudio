@@ -154,7 +154,7 @@ fn walk(
             continue;
         }
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        if ["png", "jpg", "jpeg", "webp", "mp4", "mov", "wav", "mp3", "flac", "m4a", "ogg"].contains(&ext.as_str()) {
+        if ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "avif", "mp4", "mov", "mkv", "webm", "avi", "m4v", "wav", "mp3", "m4a", "flac", "ogg"].contains(&ext.as_str()) {
             let fkey = fs::canonicalize(&p)
                 .map(|c| crate::paths::path_key(&c))
                 .unwrap_or_else(|_| crate::paths::path_key(&p));
@@ -165,7 +165,7 @@ fn walk(
     }
 }
 
-/// 队列活跃文件（params 中任意层级的路径）→ 需跳过的规范路径键集合（AC-H6 / R6-04）。
+/// 队列活跃/失败可重试文件（params 中任意层级的路径）→ 需跳过的规范路径键集合（AC-H6 / R6-04）。
 /// 覆盖当前 buildTaskPayload 的 first_frame/last_frame/ref_mask/control_media/extra_ref_images/
 /// ref_items/refmods/canvas_path/mask_path/audio_file/shots[].first_frame 等全部字段。
 fn collect_active_path_values(value: &Value, set: &mut HashSet<String>) {
@@ -209,6 +209,8 @@ fn active_files(state: &AppState) -> HashSet<String> {
     let mut tasks: Vec<Value> = Vec::new();
     if let Some(a) = snap["active"].as_object() { tasks.push(Value::Object(a.clone())); }
     if let Some(p) = snap["pending"].as_array() { tasks.extend(p.iter().cloned()); }
+    // 失败项仍可由 /retry 重新入队，其输入素材必须与活跃项同样受保护。
+    if let Some(f) = snap["failed"].as_array() { tasks.extend(f.iter().cloned()); }
     for task in tasks {
         if let Some(params) = task.get("params") {
             collect_active_path_values(params, &mut set);
@@ -307,7 +309,10 @@ pub fn deduplicate(state: &AppState, body: &Value) -> AppResult<Value> {
             }
             let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             if !dry_run {
-                let _ = fs::remove_file(&path);
+                // 删除失败（只读/占用/权限）时不得计入释放量，也不得清掉仍存作品对应的 sidecar。
+                if fs::remove_file(&path).is_err() {
+                    continue;
+                }
                 // 清理孤儿 sidecar。
                 let meta = path.with_extension("meta.json");
                 if meta.is_file() { let _ = fs::remove_file(&meta); }
@@ -474,6 +479,109 @@ mod tests {
         assert_eq!(result["deleted_count"], 0, "活跃任务引用的输入文件不得被删除: {}", result);
         assert!(active_input.is_file(), "活跃 first_frame 必须保留");
         assert!(duplicate.is_file(), "唯一另一份副本无重复组也应保留");
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn failed_task_inputs_are_protected_from_dedupe() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_storage_failed_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let paths = AppPaths::from_root(root.clone());
+        let uploads = paths.output_dir.join("uploads");
+        fs::create_dir_all(&uploads).unwrap();
+        let payload = b"failed-retry-input-content";
+        let failed_input = uploads.join("failed_input.png");
+        let duplicate = uploads.join("same_duplicate.png");
+        fs::write(&failed_input, payload).unwrap();
+        fs::write(&duplicate, payload).unwrap();
+
+        let state = AppState::new(paths);
+        let task = crate::queue::Task::new(
+            "failed-1".to_string(),
+            crate::queue::TaskKind::Image,
+            "image".to_string(),
+            json!({"prompt": "x", "first_frame": failed_input.to_string_lossy()}),
+        );
+        state.queue.enqueue(vec![task]).unwrap();
+        let _ = state.queue.begin_next().expect("active task");
+        state.queue.finish_active(crate::queue::TaskStatus::Failed, None, Some("boom".into()));
+        assert_eq!(state.queue.snapshot()["failed"].as_array().map(|a| a.len()), Some(1));
+
+        let result = deduplicate(&state, &json!({"scope": "uploads", "dry_run": false})).unwrap();
+        assert_eq!(result["deleted_count"], 0, "失败可重试任务引用的输入不得被去重删除: {}", result);
+        assert!(failed_input.is_file(), "失败任务的输入素材必须保留");
+        assert!(duplicate.is_file(), "唯一另一份副本无重复组也应保留");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn dedup_scan_includes_webm_and_mkv_media() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_storage_ext_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let paths = AppPaths::from_root(root.clone());
+        let uploads = paths.output_dir.join("uploads");
+        fs::create_dir_all(&uploads).unwrap();
+        fs::write(uploads.join("a.webm"), b"same-webm").unwrap();
+        fs::write(uploads.join("b.webm"), b"same-webm").unwrap();
+        fs::write(uploads.join("a.mkv"), b"same-mkv").unwrap();
+        fs::write(uploads.join("b.mkv"), b"same-mkv").unwrap();
+        let state = AppState::new(paths);
+        let (groups, _) = scan_groups(&state, "uploads").unwrap();
+        assert_eq!(groups.len(), 2, "webm/mkv 重复视频应进入去重扫描: {:?}", groups);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn dedup_does_not_count_failed_delete_or_drop_sidecar() {
+        let root = std::env::temp_dir().join(format!(
+            "tela_storage_ro_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let paths = AppPaths::from_root(root.clone());
+        let uploads = paths.output_dir.join("uploads");
+        fs::create_dir_all(&uploads).unwrap();
+        let payload = b"readonly-duplicate-content";
+        fs::write(uploads.join("a.png"), payload).unwrap();
+        fs::write(uploads.join("b.png"), payload).unwrap();
+        fs::write(uploads.join("b.meta.json"), b"{\"prompt\":\"keep-meta\"}").unwrap();
+        let state = AppState::new(paths.clone());
+        let (groups, _) = scan_groups(&state, "uploads").unwrap();
+        assert_eq!(groups.len(), 1);
+        let keep = PathBuf::from(groups[0]["keep"].as_str().unwrap());
+        let victim = if keep == uploads.join("a.png") { uploads.join("b.png") } else { uploads.join("a.png") };
+        let meta = victim.with_extension("meta.json");
+        // 以独占删除的共享模式持有文件句柄：读取哈希可正常通过，但 DeleteFile 必然因共享冲突失败。
+        use std::os::windows::fs::OpenOptionsExt;
+        let _lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0x1 | 0x2)
+            .open(&victim)
+            .unwrap();
+
+        let result = deduplicate(&state, &json!({"scope": "uploads", "dry_run": false})).unwrap();
+        assert_eq!(result["deleted_count"], 0, "被占用文件删除失败不得计为已删除: {}", result);
+        assert_eq!(result["freed_bytes"], 0);
+        assert!(victim.is_file(), "删除失败的文件必须保持原样");
+        let meta_text = fs::read_to_string(&meta).unwrap();
+        assert!(meta_text.contains("keep-meta"), "主文件未删时不得清理其 sidecar");
+        drop(_lock);
         let _ = fs::remove_dir_all(&root);
     }
 }

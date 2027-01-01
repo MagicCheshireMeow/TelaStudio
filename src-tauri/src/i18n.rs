@@ -519,12 +519,12 @@ mod tests {
 
     #[test]
     fn locale_key_parity() {
-        // 三语 key 集合完全相等（各 5630 key；v0.5.0 基线 5045 + v0.5.2 新增 131 键 + 队尾失败项 4 键 + v0.5.23 65 键 + 双皮肤 3 键 + Instrument Desk 壳层 26 键 + 折叠/展开 2 键 + v0.5.26 引擎自动检测/更新 75 键 + 工作台资产中心 58 键 + 资产中心纵向导航 5 键 + 输出目录失败提示 3 键 + 素材库引用 3 键 + 素材容量提示 6 键 + 队列输出 2 键 + 上游 main 续写锚点/前缀噪声与潜空间片段素材 14 键 + 支持与打赏标签 1 键 + 收款码打赏支持 4 键 + v0.6.1 驻留/单次释放/Spark 预热 12 键 + 关闭确认/托盘与删除确认 19 键 + v0.6.2 批量删除/一键清空/提示词大编辑/创作台布局 82 键 + 时长标签对齐 1 键）；zh-CN 内嵌 + en/zh-TW 外挂。
+        // 三语 key 集合完全相等（各 5704 key；v0.5.0 基线 5045 + v0.5.2 新增 131 键 + 队尾失败项 4 键 + v0.5.23 65 键 + 双皮肤 3 键 + Instrument Desk 壳层 26 键 + 折叠/展开 2 键 + v0.5.26 引擎自动检测/更新 75 键 + 工作台资产中心 58 键 + 资产中心纵向导航 5 键 + 输出目录失败提示 3 键 + 素材库引用 3 键 + 素材容量提示 6 键 + 队列输出 2 键 + 上游 main 续写锚点/前缀噪声与潜空间片段素材 14 键 + 支持与打赏标签 1 键 + 收款码打赏支持 4 键 + v0.6.1 驻留/单次释放/Spark 预热 12 键 + 关闭确认/托盘与删除确认 19 键 + v0.6.2 批量删除/一键清空/提示词大编辑/创作台布局 82 键 + 时长标签对齐 1 键 + 引擎/确认文案英文与繁中修订 30 键 + 模型目录名称与超分就绪文案 31 键）；zh-CN 内嵌 + en/zh-TW 外挂。
         let dir = source_locales_dir();
         let en = dict_for_in("en", &dir).expect("en");
         let zhcn = dict_for_in("zh-CN", &dir).expect("zh-CN");
         let zhtw = dict_for_in("zh-TW", &dir).expect("zh-TW");
-        assert_eq!(en.len(), 5630, "en key 数应为 5630，实际 {}", en.len());
+        assert_eq!(en.len(), 5704, "en key 数应为 5704，实际 {}", en.len());
         assert_eq!(zhcn.len(), en.len());
         assert_eq!(zhtw.len(), en.len());
         let en_keys: std::collections::BTreeSet<&String> = en.keys().collect();
@@ -532,6 +532,15 @@ mod tests {
         let zhtw_keys: std::collections::BTreeSet<&String> = zhtw.keys().collect();
         assert_eq!(en_keys, zhcn_keys, "zh-CN key 集合必须与 en 相等");
         assert_eq!(en_keys, zhtw_keys, "zh-TW key 集合必须与 en 相等");
+        // 翻译质量回归：en 不得残留历史占位翻译（UI text xxxx），也不得漏掉前端实际引用的多参上限提示。
+        assert!(
+            en.values().all(|v| v.as_str().map(|s| !s.trim_start().to_ascii_lowercase().starts_with("ui text ")).unwrap_or(true)),
+            "en.json 不得包含 UI text 占位翻译"
+        );
+        assert!(en.contains_key("多参模式最多支持 9 张参考图片"), "缺少多参考图上限英文翻译");
+        assert!(en.contains_key("多参模式最多支持 16 个参考音频"), "缺少多参考音频上限英文翻译");
+        assert!(zhcn.contains_key("多参模式最多支持 9 张参考图片"));
+        assert!(zhtw.contains_key("多参模式最多支持 9 张参考图片"));
     }
 
     #[test]
@@ -550,7 +559,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tela_i18n_generic_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        // 复制 en.json 作为 qa-test.json（完整 5630 key）。
+        // 复制 en.json 作为 qa-test.json（完整 5704 key）。
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..").join("studio").join("static").join("locales").join("en.json");
         let dict_bytes = std::fs::read(&src).unwrap();
@@ -564,7 +573,7 @@ mod tests {
 
         // ② 任意 locale 可加载完整字典。
         let dict = load_external_dict_in("qa-test", &root).expect("qa-test 字典应可加载");
-        assert_eq!(dict.len(), 5630, "qa-test 应有完整 5630 key");
+        assert_eq!(dict.len(), 5704, "qa-test 应有完整 5704 key");
         assert!(is_supported_locale_in("qa-test", &root));
 
         // ③ 删除文件后：扫描不再出现、支持判定为 false（前端下拉消失 + 切换降级）。
@@ -632,7 +641,7 @@ mod tests {
         // 明文损坏副本不应影响优先读取 .json.br。
         std::fs::write(root.join("qa-br.json"), b"{ broken json").unwrap();
         let dict = load_external_dict_in("qa-br", &root).expect("qa-br.json.br 应可加载");
-        assert_eq!(dict.len(), 5630);
+        assert_eq!(dict.len(), 5704);
         let list = available_locales_in(&root);
         assert!(list.iter().any(|x| x["locale"] == "qa-br" && x["source"] == "external"));
         let _ = std::fs::remove_dir_all(&root);
