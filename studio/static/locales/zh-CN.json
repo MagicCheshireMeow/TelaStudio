@@ -5715,5 +5715,6 @@
   "model_catalog.updated": "模型清单已更新：",
   "model_catalog.refresh_failed": "在线清单刷新失败，继续使用当前清单：",
   "model_catalog.stale_error": "上次刷新失败，继续使用当前清单",
-  "model_catalog.count_suffix": " 项"
+  "model_catalog.count_suffix": " 项",
+  "仅登记": "仅登记"
 }

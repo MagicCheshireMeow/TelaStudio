@@ -5715,5 +5715,6 @@
   "model_catalog.updated": "模型清單已更新：",
   "model_catalog.refresh_failed": "線上清單重新整理失敗，繼續使用目前清單：",
   "model_catalog.stale_error": "上次重新整理失敗，繼續使用目前清單",
-  "model_catalog.count_suffix": " 項"
+  "model_catalog.count_suffix": " 項",
+  "仅登记": "僅登記"
 }

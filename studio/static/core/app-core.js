@@ -10311,14 +10311,15 @@ function renderModelManager() {
   if (catalogList) {
     const catalogSig = [
       [...wantIds].sort().join(','),
-      sortedCat.map(c => `${c.id}:${c.installed ? 1 : 0}:${c.has_download_cache ? 1 : 0}:${downloadStates[c.id] || ''}:${c.name}:${c.category}:${c.filename}:${c.size_gb}`).join(','),
+      sortedCat.map(c => `${c.id}:${c.installed ? 1 : 0}:${c.has_download_cache ? 1 : 0}:${downloadStates[c.id] || ''}:${c.name}:${c.category}:${c.filename}:${c.size_gb}:${c.hf_repo || ''}:${c.ms_repo || ''}`).join(','),
     ].join('|');
     _setHtmlCached(catalogList, catalogSig, sortedCat.map(c => {
       const isReq = wantIds.has(c.id);
+      const hasDownloadSource = !!(c.hf_repo || c.ms_repo);
       const dlState = downloadStates[c.id];
       const dlActive = ['downloading', 'verifying'].includes(dlState);
       const stateLabel = downloadStateLabels[dlState] || dlState || '未安装';
-      const label = c.installed ? '已入库' : (dlActive || ['failed', 'cancelled'].includes(dlState))
+      const label = c.installed ? '已入库' : !hasDownloadSource ? '仅登记' : (dlActive || ['failed', 'cancelled'].includes(dlState))
         ? stateLabel : (c.has_download_cache ? '缓存待校验' : (dlState ? stateLabel : '未安装'));
       return `
     <div class="cat-row${isReq ? ' cat-req' : ''}">
@@ -10326,7 +10327,7 @@ function renderModelManager() {
         <div><b>${esc(c.name)}</b> ${isReq ? '<span class="badge b-amber">本组合必需</span> ' : ''}<span class="badge ${c.installed ? 'b-green' : 'b-blue'}">${esc(label)}</span></div>
         <div class="sub mono" style="overflow:hidden;text-overflow:ellipsis;">${esc(c.category)}/${esc(c.filename)} · ${c.size_gb} GB</div>
       </div>
-      ${c.installed || dlActive ? '' : `<button class="btn btn-sm" onclick="downloadSingleModel('${esc(c.id)}')">单独下载</button>`}
+      ${c.installed || dlActive || !hasDownloadSource ? '' : `<button class="btn btn-sm" onclick="downloadSingleModel('${esc(c.id)}')">单独下载</button>`}
     </div>`;
     }).join(''));
   }

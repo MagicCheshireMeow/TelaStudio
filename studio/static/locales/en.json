@@ -5715,5 +5715,6 @@
   "model_catalog.updated": "Model catalog updated: ",
   "model_catalog.refresh_failed": "Online catalog refresh failed; keeping the current catalog: ",
   "model_catalog.stale_error": "Last refresh failed; keeping the current catalog",
-  "model_catalog.count_suffix": " items"
+  "model_catalog.count_suffix": " items",
+  "仅登记": "Catalog only"
 }

@@ -519,12 +519,12 @@ mod tests {
 
     #[test]
     fn locale_key_parity() {
-        // 三语 key 集合完全相等（各 5717 key；源码字典 zh-CN 内嵌 + en/zh-TW 外挂；本断言同时校验 key parity 与英文占位翻译回归）。
+        // 三语 key 集合完全相等（各 5718 key；源码字典 zh-CN 内嵌 + en/zh-TW 外挂；本断言同时校验 key parity 与英文占位翻译回归）。
         let dir = source_locales_dir();
         let en = dict_for_in("en", &dir).expect("en");
         let zhcn = dict_for_in("zh-CN", &dir).expect("zh-CN");
         let zhtw = dict_for_in("zh-TW", &dir).expect("zh-TW");
-        assert_eq!(en.len(), 5717, "en key 数应为 5717，实际 {}", en.len());
+        assert_eq!(en.len(), 5718, "en key 数应为 5718，实际 {}", en.len());
         assert_eq!(zhcn.len(), en.len());
         assert_eq!(zhtw.len(), en.len());
         let en_keys: std::collections::BTreeSet<&String> = en.keys().collect();
@@ -559,7 +559,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tela_i18n_generic_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        // 复制 en.json 作为 qa-test.json（完整 5717 key）。
+        // 复制 en.json 作为 qa-test.json（完整 5718 key）。
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..").join("studio").join("static").join("locales").join("en.json");
         let dict_bytes = std::fs::read(&src).unwrap();
@@ -573,7 +573,7 @@ mod tests {
 
         // ② 任意 locale 可加载完整字典。
         let dict = load_external_dict_in("qa-test", &root).expect("qa-test 字典应可加载");
-        assert_eq!(dict.len(), 5717, "qa-test 应有完整 5717 key");
+        assert_eq!(dict.len(), 5718, "qa-test 应有完整 5718 key");
         assert!(is_supported_locale_in("qa-test", &root));
 
         // ③ 删除文件后：扫描不再出现、支持判定为 false（前端下拉消失 + 切换降级）。
@@ -641,7 +641,7 @@ mod tests {
         // 明文损坏副本不应影响优先读取 .json.br。
         std::fs::write(root.join("qa-br.json"), b"{ broken json").unwrap();
         let dict = load_external_dict_in("qa-br", &root).expect("qa-br.json.br 应可加载");
-        assert_eq!(dict.len(), 5717);
+        assert_eq!(dict.len(), 5718);
         let list = available_locales_in(&root);
         assert!(list.iter().any(|x| x["locale"] == "qa-br" && x["source"] == "external"));
         let _ = std::fs::remove_dir_all(&root);
