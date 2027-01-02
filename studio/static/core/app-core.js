@@ -1835,6 +1835,7 @@ function refreshCompatibilitySelects() {
     if (!vdSel) return;
     for (const opt of vdSel.options) {
       if (opt.value === 'int4') opt.disabled = cc >= 90;
+      else if (opt.value === 'fp16') opt.disabled = caps.vae_video_dec_fp16 === false;
       else if (opt.value === 'int8:bf16') opt.disabled = caps.vae_bf16 === false;
       else opt.disabled = false;
     }
@@ -1856,7 +1857,8 @@ function refreshCompatibilitySelects() {
   if (pvSampSel) {
     for (const opt of pvSampSel.options) {
       const v = opt.value;
-      if (v === 'res_multistep') opt.disabled = caps.res_multistep === false;
+      if (v === 'res_2s') opt.disabled = caps.res_2s === false;
+      else if (v === 'res_multistep') opt.disabled = caps.res_multistep === false;
       else if (v === 'unipc') opt.disabled = caps.unipc_sampler === false;
       else if (['euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde'].includes(v)) {
         opt.disabled = caps.multistep_samplers === false;
@@ -2941,6 +2943,8 @@ function enforceManualFoolproofing() {
       }
       opt.disabled = dis;
     }
+    // 当前选中项一旦因版本/防呆变为不可用，回落到安全默认 auto，避免把禁用值提交给引擎。
+    if (sampSel.selectedOptions[0]?.disabled) sampSel.value = 'auto';
     const curSamp = sampSel.value;
     if (hasDwd) sampHint = 'DWD 锁定 piflow';
     else if (fam === 'pika') sampHint = 'Pika 6步仅配 lcm';
@@ -2967,6 +2971,10 @@ function enforceManualFoolproofing() {
   if (wmSel) {
     for (const opt of wmSel.options) {
       opt.disabled = !expertOverride && opt.value === 'manual' && (hasDwd || cfgVal > 1.0);
+    }
+    if (!expertOverride && wmSel.selectedOptions[0]?.disabled) {
+      wmSel.value = 'auto';
+      document.getElementById('pvWinManualRow')?.classList.add('hidden');
     }
   }
 
@@ -6430,6 +6438,8 @@ function applyRecipe(id, opts = {}) {
       else { onVidDurPreset('p', 'custom'); syncVidField('seconds', p.seconds); }
     }
   }
+  // 流派可能携带当前引擎不支持的采样器/组合：应用后重新执行防呆并回落到安全值，避免提交禁用项。
+  enforceManualFoolproofing();
   renderRecipePills();
   updateBeginnerSyncBanner();
   drawSig();
@@ -10647,6 +10657,8 @@ function refreshSettingsGpuAndVram(opts = {}) {
         opt.disabled = cc > 0 && cc < 120;
       } else if (opt.value === 'nvfp4') {
         opt.disabled = (cc > 0 && cc < 86) || (cc > 0 && cc < 120 && !caps.text_nvfp4_ampere);
+      } else if (opt.value === 'w4a16') {
+        opt.disabled = caps.text_w4a16 === false;
       } else {
         opt.disabled = false;
       }

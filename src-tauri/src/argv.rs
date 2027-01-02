@@ -2380,27 +2380,48 @@ fn parse_extra_args(params: &Value) -> Vec<String> {
         Some(Value::String(s)) => tokens = split_cli_tokens(s),
         _ => {}
     }
+    const PAIR_FLAGS: &[&str] = &[
+        "--decode",
+        "--residency",
+        "--prompt-refs",
+        "--preview-out",
+        "--preview-scale",
+    ];
     let mut out = Vec::new();
     let mut i = 0usize;
     while i < tokens.len() {
         let t = &tokens[i];
         // 裸 `--one-shot`（引擎 flag 只认 = 形式）：后跟 on/off 时规范化为 `--one-shot=on|off`，
-        // 后跟 auto 等价于自动（不输出），其余情况丢弃，避免值成为游离位置参数。
+        // 后跟 auto 等价于自动（不输出）；其余值整对丢弃，避免值成为游离位置参数。
         // R11-04: 此前把 `--one-shot off` 整对静默丢弃，用户写的 off 反而回落到引擎默认 on。
         if t == "--one-shot" {
-            if i + 1 < tokens.len() {
-                match tokens[i + 1].as_str() {
-                    "on" | "off" => {
-                        out.push(format!("--one-shot={}", tokens[i + 1]));
-                        i += 2;
-                        continue;
+            if let Some(next) = tokens.get(i + 1) {
+                if !next.starts_with('-') {
+                    match next.as_str() {
+                        "on" | "off" => out.push(format!("--one-shot={}", next)),
+                        _ => {}
                     }
-                    "auto" => {
-                        i += 2;
-                        continue;
-                    }
-                    _ => {}
+                    i += 2;
+                    continue;
                 }
+            }
+            i += 1;
+            continue;
+        }
+        // 严格值域 flag 的裸写法与 `=` 写法共用同一套校验；缺值/非法值整对丢弃，
+        // 既不给引擎留下悬空 flag，也不让非法取值变成游离位置参数。
+        if PAIR_FLAGS.contains(&t.as_str()) {
+            if let Some(next) = tokens.get(i + 1) {
+                if next.starts_with('-') {
+                    i += 1;
+                    continue;
+                }
+                if extra_flag_value_allowed(t, next) == Some(true) {
+                    out.push(t.clone());
+                    out.push(next.clone());
+                }
+                i += 2;
+                continue;
             }
             i += 1;
             continue;
@@ -4503,6 +4524,25 @@ fn swap_audio_arg(params: &Value) -> String {
 
 /// extra_args 白名单（防注入）：仅允许已知安全的 flag。
 /// v0.5.0 迁移：由 5 项扩到 12 项（追加 7 个 v0.5.21 flag）。
+/// 严格值域 flag 的取值校验：`=` 写法与裸 flag + 独立取值写法共用同一规则。
+/// 返回 None 表示该 flag 没有严格值域规则（不在本表）。
+fn extra_flag_value_allowed(flag: &str, val: &str) -> Option<bool> {
+    match flag {
+        "--decode" => Some(matches!(val, "on" | "off")),
+        "--residency" => Some(matches!(val, "auto" | "keep" | "park")),
+        "--one-shot" => Some(matches!(val, "on" | "off")),
+        "--prompt-refs" => Some(!val.is_empty() && !val.starts_with('-')),
+        "--preview-out" => Some(!val.trim().is_empty() && !val.starts_with('-')),
+        "--preview-scale" => Some(
+            val.trim()
+                .parse::<f64>()
+                .map(|x| x.is_finite() && (0.5..=4.0).contains(&x))
+                .unwrap_or(false),
+        ),
+        _ => None,
+    }
+}
+
 fn is_allowed_extra(v: &str) -> bool {
     const ALLOWED: &[&str] = &[
         "--fp8", "--bf16", "--taylor", "--flow-shift", "--no-cuda-graph",
@@ -4521,27 +4561,10 @@ fn is_allowed_extra(v: &str) -> bool {
         // GUI 仍以 HUD 实时预览为主，不自动拼装这两项；专家可在“附加 CLI 参数”里按需透传。
         "--preview-out", "--preview-scale",
     ];
-    if let Some(val) = v.strip_prefix("--decode=") {
-        return matches!(val, "on" | "off");
-    }
-    if let Some(val) = v.strip_prefix("--residency=") {
-        return matches!(val, "auto" | "keep" | "park");
-    }
-    if let Some(val) = v.strip_prefix("--one-shot=") {
-        return matches!(val, "on" | "off");
-    }
-    if let Some(val) = v.strip_prefix("--prompt-refs=") {
-        return !val.is_empty() && !val.starts_with('-');
-    }
-    if let Some(val) = v.strip_prefix("--preview-out=") {
-        return !val.trim().is_empty() && !val.starts_with('-');
-    }
-    if let Some(val) = v.strip_prefix("--preview-scale=") {
-        return val
-            .trim()
-            .parse::<f64>()
-            .map(|x| x.is_finite() && (0.5..=4.0).contains(&x))
-            .unwrap_or(false);
+    if let Some((flag, val)) = v.split_once('=') {
+        if let Some(ok) = extra_flag_value_allowed(flag, val) {
+            return ok;
+        }
     }
     ALLOWED.contains(&v)
 }
@@ -5321,6 +5344,49 @@ mod tests {
         assert!(!r.argv.iter().any(|a| a == "--preview-scale=9"), "越界 scale 必须丢弃: {:?}", r.argv);
         assert!(!r.argv.iter().any(|a| a == "--preview-out="), "空路径必须丢弃: {:?}", r.argv);
         assert!(!r.argv.iter().any(|a| a == "--evil-flag"));
+    }
+
+    #[test]
+    fn extra_args_strict_value_flags_validate_bare_pairs() {
+        // 裸写法合法值保留（与既有 `--residency park` / `--prompt-refs none` 一致）。
+        let ok = json!({"prompt": "x", "extra_args": "--decode off --residency park --prompt-refs none --preview-out C:/tmp/p.mp4 --preview-scale 1.5 --one-shot off --fp8"});
+        let r = compile_with_caps("tela.exe", TaskKind::Video, &ok, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert!(r.argv.windows(2).any(|w| w[0] == "--decode" && w[1] == "off"), "{:?}", r.argv);
+        assert!(r.argv.windows(2).any(|w| w[0] == "--residency" && w[1] == "park"), "{:?}", r.argv);
+        assert!(r.argv.windows(2).any(|w| w[0] == "--prompt-refs" && w[1] == "none"), "{:?}", r.argv);
+        assert!(r.argv.windows(2).any(|w| w[0] == "--preview-out" && w[1] == "C:/tmp/p.mp4"), "{:?}", r.argv);
+        assert!(r.argv.windows(2).any(|w| w[0] == "--preview-scale" && w[1] == "1.5"), "{:?}", r.argv);
+        assert!(r.argv.iter().any(|a| a == "--one-shot=off"), "{:?}", r.argv);
+        assert!(r.argv.iter().any(|a| a == "--fp8"), "{:?}", r.argv);
+        // 裸写法越界/非法/缺值：整对丢弃，既不悬空也不残留游离位置参数（argv 与不传 extra_args 完全一致）。
+        let base = compile_with_caps("tela.exe", TaskKind::Video, &json!({"prompt": "x"}), std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        for bad in [
+            "--preview-scale 9",
+            "--preview-scale 0.4",
+            "--preview-scale abc",
+            "--preview-scale nan",
+            "--preview-scale",
+            "--preview-out -x.mp4",
+            "--preview-out",
+            "--decode maybe",
+            "--decode",
+            "--residency ramdisk",
+            "--residency",
+            "--prompt-refs -x",
+            "--prompt-refs",
+            "--one-shot maybe",
+            "--one-shot",
+        ] {
+            let p = json!({"prompt": "x", "extra_args": bad});
+            let r = compile_with_caps("tela.exe", TaskKind::Video, &p, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+            assert_eq!(r.argv, base.argv, "bad extra_args={bad:?} 不得产生任何透传 token");
+        }
+        // 裸 flag 后紧跟另一个合法 flag：只丢缺值的裸 flag，后续 flag 正常透传。
+        let p = json!({"prompt": "x", "extra_args": "--preview-out --fp8 --decode --bf16"});
+        let r = compile_with_caps("tela.exe", TaskKind::Video, &p, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert!(!r.argv.iter().any(|a| a == "--preview-out" || a == "--decode"), "{:?}", r.argv);
+        assert!(r.argv.iter().any(|a| a == "--fp8"), "{:?}", r.argv);
+        assert!(r.argv.iter().any(|a| a == "--bf16"), "{:?}", r.argv);
     }
 
     #[test]

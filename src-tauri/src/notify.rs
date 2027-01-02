@@ -243,7 +243,14 @@ impl AutoShutdown {
             }
         }
         if need_cancel_os {
-            let _ = Self::cancel_os_shutdown();
+            // 关闭自动关机/取消倒计时时若系统 shutdown /a 失败，必须把错误回显给前端，
+            // 不能静默吞掉（系统关机计划可能仍然有效）。
+            let (ok, err) = Self::cancel_os_shutdown();
+            if !ok {
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.command_error = format!("取消系统关机计划失败：{}", err);
+                }
+            }
         } else if let Some(delay) = need_reschedule_delay {
             let _ = Self::cancel_os_shutdown();
             let (ok, err) = Self::schedule_os_shutdown(delay);

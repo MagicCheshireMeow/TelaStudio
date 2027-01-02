@@ -159,6 +159,19 @@ pub fn is_newer_version(current: &str, remote: &str) -> bool {
     }
 }
 
+/// 下载失败回退 CNB 时，备用源目标版本不得低于 GitHub 已确认的更新目标，避免静默装到更旧构建。
+fn fallback_target_not_older(github_tag: &str, cnb_tag: &str) -> bool {
+    let github_tag = github_tag.trim();
+    let cnb_tag = cnb_tag.trim();
+    if github_tag.is_empty() {
+        return true;
+    }
+    if cnb_tag.is_empty() {
+        return false;
+    }
+    cnb_tag.eq_ignore_ascii_case(github_tag) || is_newer_version(github_tag, cnb_tag)
+}
+
 fn valid_tag(tag: &str) -> bool {
     !tag.is_empty()
         && tag.len() <= 64
@@ -1124,7 +1137,18 @@ async fn run_download_worker(state: AppState, info: Value) {
         source = "cnb".to_string();
         match fetch_cnb_latest_info().await {
             Ok(cnb_info) => {
-                if cnb_info
+                let cnb_tag = cnb_info
+                    .get("latest_tag")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !fallback_target_not_older(&target_tag, cnb_tag) {
+                    result = Err(format!(
+                        "GitHub 下载失败：{}；CNB 备用源版本 {} 低于更新目标 {}，已拒绝回退以避免降级",
+                        github_err,
+                        display_version_from_tag(cnb_tag),
+                        display_version_from_tag(&target_tag)
+                    ));
+                } else if cnb_info
                     .get("update_available")
                     .and_then(|v| v.as_bool())
                     == Some(true)
@@ -2139,5 +2163,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&staging);
         let _ = std::fs::remove_dir_all(&root);
         server.abort();
+    }
+
+    #[test]
+    fn cnb_fallback_target_never_downgrades_github_target() {
+        assert!(fallback_target_not_older("", "v0.6.4-build-2701020911"));
+        assert!(!fallback_target_not_older("v0.6.4-build-2701020911", ""));
+        assert!(fallback_target_not_older(
+            "v0.6.4-build-2701020911",
+            "v0.6.4-build-2701020911"
+        ));
+        assert!(fallback_target_not_older(
+            "v0.6.4-build-2701020911",
+            "v0.6.4-build-2701020922"
+        ));
+        assert!(fallback_target_not_older(
+            "v0.6.4-build-2701020911",
+            "v0.6.5-build-2701020911"
+        ));
+        assert!(!fallback_target_not_older(
+            "v0.6.4-build-2701020911",
+            "v0.6.4-build-2701020900"
+        ));
+        assert!(!fallback_target_not_older(
+            "v0.6.5-build-2701020911",
+            "v0.6.4-build-2701020911"
+        ));
     }
 }
