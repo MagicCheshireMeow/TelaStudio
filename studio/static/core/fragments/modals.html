@@ -629,26 +629,27 @@
         <div class="upd-about-main">
           <div class="upd-about-info">
             <strong class="upd-about-title" data-i18n-key="about.title">关于</strong>
-            <div class="upd-about-row">
-              <span>独立项目 GitHub 仓库</span>
-              <a href="https://github.com/MagicCheshireMeow/TelaStudio" target="_blank" rel="noopener"
-                 data-i18n-skip data-ext-link
-                 onclick="openExternal(event, this.href)">MagicCheshireMeow/TelaStudio</a>
-            </div>
-            <div class="upd-about-row">
-              <a href="https://github.com/sfumato-ai/tela" target="_blank" rel="noopener"
-                 data-i18n-skip data-ext-link
-                 onclick="openExternal(event, this.href)">https://github.com/sfumato-ai/tela</a>
-              <span data-i18n-key="about.projectDesc">的GUI，基于Tauri 2+rust实现</span>
-            </div>
+            <div class="upd-about-desc" data-i18n-key="about.projectDesc">基于Tauri 2+rust实现的Tela引擎GUI</div>
             <div class="upd-about-row">
               <span data-i18n-key="about.versionLabel">版本号</span>
               <code class="mono" id="updAboutVer" data-i18n-skip>v…</code>
             </div>
-            <div class="upd-about-row">
-              <span data-i18n-key="about.feedback">反馈和建议请发邮件：</span>
-              <a href="mailto:i@codev5.net" data-i18n-skip data-ext-link
-                 onclick="openExternal(event, this.href)">i@codev5.net</a>
+            <div class="upd-about-contact">
+              <div class="upd-about-contact-label" data-i18n-key="about.feedback">反馈和建议：</div>
+              <div class="upd-about-link-list">
+                <div class="upd-about-link-row">
+                  <span class="upd-about-link-tag">GitHub</span>
+                  <a class="upd-about-link" href="https://github.com/MagicCheshireMeow/TelaStudio" target="_blank" rel="noopener"
+                     data-i18n-skip data-ext-link
+                     onclick="openExternal(event, this.href)">https://github.com/MagicCheshireMeow/TelaStudio</a>
+                </div>
+                <div class="upd-about-link-row">
+                  <span class="upd-about-link-tag">CNB</span>
+                  <a class="upd-about-link" href="https://cnb.cool/MagicCheshireMeow/TelaStudio" target="_blank" rel="noopener"
+                     data-i18n-skip data-ext-link
+                     onclick="openExternal(event, this.href)">https://cnb.cool/MagicCheshireMeow/TelaStudio</a>
+                </div>
+              </div>
             </div>
           </div>
           <img id="aboutLogo" class="about-logo" src="./assets/logo.png" alt="" width="112" height="112" draggable="false" />

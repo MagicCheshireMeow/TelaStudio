@@ -144,5 +144,14 @@ function makeContext() {
   eq(twCatalog['model_catalog.updated'], '模型清單已更新：', 'zh-TW model_catalog.updated');
   eq(twCatalog['model_catalog.embedded_fallback'], '線上拉取失敗，目前使用內建備援清單', 'zh-TW model_catalog.embedded_fallback');
 
+  // 关于界面：简洁描述 + GitHub / CNB 反馈链接文案，移除邮箱反馈旧键。
+  eq(zhCatalog['about.projectDesc'], '基于Tauri 2+rust实现的Tela引擎GUI', 'zh-CN about.projectDesc');
+  eq(enCatalog['about.projectDesc'], 'Tela engine GUI built with Tauri 2 + Rust', 'en about.projectDesc');
+  eq(twCatalog['about.projectDesc'], '基於 Tauri 2+rust 實作的 Tela 引擎 GUI', 'zh-TW about.projectDesc');
+  eq(zhCatalog['about.feedback'], '反馈和建议：', 'zh-CN about.feedback');
+  eq(enCatalog['about.feedback'], 'Feedback & suggestions:', 'en about.feedback');
+  eq(twCatalog['about.feedback'], '反饋和建議：', 'zh-TW about.feedback');
+  ok(!Object.prototype.hasOwnProperty.call(zhCatalog, '反馈和建议请发邮件'), 'about 邮箱反馈旧键已移除');
+
   console.log(`i18n dynamic tests passed: ${checks} checks`);
 })().catch((err) => { console.error(err); process.exit(1); });
