@@ -1,4 +1,4 @@
-//! 模型注册表（T03）：内嵌 45 条兜底模型目录 + 启动时从仓库 models.json 在线拉取
+//! 模型注册表（T03）：内嵌 56 条兜底模型目录 + 启动时从仓库 models.json 在线拉取
 //! （GitHub 优先，失败/慢速超时/校验失败时 CNB 托底），10 类 safetensors header 检查、
 //! build_bundle_model_ids、_is_valid_downloaded_model 等价校验。
 
@@ -1111,11 +1111,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_has_40_entries() {
+    fn catalog_has_56_entries() {
         // v0.5.0 迁移：新增 4 条未剪枝 DiT 识别条目（40 → 44），均为仅本地识别、无下载源。
         // v0.5.2 迁移：新增 TAEH3 实时预览解码器条目（44 → 45）。
+        // 2027-01-02：新增 11 条 MAGI-2 目录条目（45 → 56），含官方检查点、配套编码器 / VAE 与 LoRA。
         let cat = catalog();
-        assert_eq!(cat.len(), 45);
+        assert_eq!(cat.len(), 56);
         assert!(by_id("taeh3_preview_int8").is_some());
         assert_eq!(by_id("taeh3_preview_int8").unwrap().category, "vae_approx");
         let unpruned: Vec<&str> = cat
@@ -1126,6 +1127,41 @@ mod tests {
         assert_eq!(unpruned.len(), 4, "须有 4 条未剪枝条目");
         assert!(unpruned.contains(&"dit_fl2va_unpruned_bf16"));
         assert!(unpruned.contains(&"dit_ref2va_unpruned_int8"));
+    }
+
+    #[test]
+    fn catalog_includes_magi2_family() {
+        let cat = catalog();
+        let magi: Vec<&ModelEntry> = cat.iter().filter(|m| m.group == "magi2").collect();
+        assert_eq!(magi.len(), 11, "须有 11 条 MAGI-2 条目");
+        assert!(by_id("magi2_dynamic_nvfp4").is_some());
+        assert!(by_id("magi2_ud_exl3_25").is_some());
+        assert!(by_id("magi2_w4a8_convrot").is_some());
+        assert!(by_id("magi2_sand_bf16").is_some());
+        assert!(by_id("magi2_qwen35_w4a8_int").is_some());
+        assert!(by_id("magi2_turbo_vaed").is_some());
+        assert!(by_id("magi2_wan22_vae").is_some());
+        assert!(by_id("magi2_ear_vae_44k").is_some());
+        assert!(by_id("magi2_audio_latent_stats").is_some());
+        assert!(by_id("magi2_dmd2_v4_lora").is_some());
+        assert!(by_id("magi2_dmd2_v3_lora").is_some());
+        // 41 分片主检查点为仅登记条目（不提供单文件一键下载），配套单文件条目保留可用下载映射。
+        for id in ["magi2_dynamic_nvfp4", "magi2_ud_exl3_25", "magi2_w4a8_convrot", "magi2_sand_bf16"] {
+            let m = by_id(id).unwrap();
+            assert_eq!(m.role, "magi2_checkpoint");
+            assert!(m.hf_repo.is_none() && m.ms_repo.is_none(), "{} 分片目录不得映射单文件下载源", id);
+        }
+        let qwen = by_id("magi2_qwen35_w4a8_int").unwrap();
+        assert_eq!(qwen.category, "text_encoders");
+        assert_eq!(qwen.hf_repo.as_deref(), Some("Alissonerdx/MAGI-2-ComfyUI"));
+        assert_eq!(qwen.filename, "qwen3.5_27b_w4a8_int.safetensors");
+        let ear = by_id("magi2_ear_vae_44k").unwrap();
+        assert_eq!(ear.filename, "ear_vae_44k.safetensors");
+        assert_eq!(ear.hf_path.as_deref(), Some("magi2_audio_vae.safetensors"));
+        let vae = by_id("magi2_wan22_vae").unwrap();
+        assert_eq!(vae.precision, "fp16");
+        let conv = by_id("magi2_w4a8_convrot").unwrap();
+        assert_eq!(conv.precision, "int4");
     }
 
     #[test]
@@ -1203,7 +1239,7 @@ mod tests {
     fn parse_manifest_accepts_embedded_catalog_shape() {
         let text = sample_manifest_json();
         let manifest = parse_manifest_text(&text).expect("合法清单必须通过校验");
-        assert_eq!(manifest.models.len(), 45);
+        assert_eq!(manifest.models.len(), 56);
         assert_eq!(manifest.version, "2027-01-02");
     }
 
@@ -1287,7 +1323,7 @@ mod tests {
         assert_eq!(meta["source"], "github");
         assert_eq!(meta["status"], "online");
         assert_eq!(meta["version"], "test-version");
-        assert_eq!(meta["count"], 45);
+        assert_eq!(meta["count"], 56);
         assert_eq!(meta["github_url"], CATALOG_GITHUB_URL);
         assert_eq!(meta["cnb_url"], CATALOG_CNB_URL);
         assert!(guard.entries.iter().any(|m| m.id == "qwen3vl_int4"));
@@ -1298,7 +1334,7 @@ mod tests {
     #[test]
     fn catalog_snapshot_pairs_entries_meta_and_generation() {
         let (entries, gen, meta) = catalog_snapshot();
-        assert_eq!(entries.len(), 45);
+        assert_eq!(entries.len(), 56);
         assert_eq!(meta["count"].as_u64(), Some(entries.len() as u64));
         assert_eq!(gen, catalog_generation());
         assert!(entries.iter().any(|m| m.id == "qwen3vl_int4"));

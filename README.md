@@ -114,6 +114,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 node scripts\validate-models-manifest.cjs
 ```
 
+2027-01-02 起清单已登记上游新增的 MAGI-2 482B 音视频 MoE（`group: magi2`）：4 条 41 分片主检查点仅作目录登记与上游仓库指引，不提供单文件一键下载；Qwen3.5-27B W4A8 编码器、Turbo-VAED、Wan2.2 VAE、EAR-VAE、audio_latent_stats 与 DMD2 LoRA 等单文件配套条目可直接在模型库下载。完整工作流参数以上游 [MAGI-2 文档](https://github.com/sfumato-ai/tela#magi-2-482b-audio-video-moe) 为准。
+
 ## 多语言
 
 - 简体中文（`zh-CN`）：构建期内嵌为 brotli 压缩资源，始终可用。
