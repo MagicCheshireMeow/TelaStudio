@@ -5706,7 +5706,7 @@
   "Ref2VA 未剪枝原版底座 (INT8 ConvRot · 仅本地识别)": "Ref2VA 未剪枝原版底座 (INT8 ConvRot · 僅本機識別)",
   "超分任务缺少输入图片/视频": "超分任務缺少輸入圖片/影片",
   "未检测到所选超分模型权重，请先在「模型库」下载配套超分包。": "未偵測到所選超分模型權重，請先在「模型庫」下載配套超分包。",
-  "model_catalog.title": "線上模型清單",
+  "model_catalog.title": "線上模型",
   "model_catalog.hint": "啟動時從 GitHub 拉取，失敗或逾時自動改用 CNB 備用源",
   "model_catalog.refresh": "重新整理清單",
   "model_catalog.refreshing": "重新整理中…",

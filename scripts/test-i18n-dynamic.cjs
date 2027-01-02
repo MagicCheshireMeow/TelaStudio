@@ -126,16 +126,18 @@ function makeContext() {
   eq(ctx.I18n.t('action.close'), '關閉', '繁中 action.close 键');
   eq(ctx.I18n.t('镜像'), '鏡像', '繁中镜像用词');
 
-  // 在线模型清单（模型库）新增键：三语按 key 直接取值，英文/繁中不得回落中文。
+  // 模型库在线清单与模型源相关键：三语按 key 直接取值，英文/繁中不得回落中文。
+  const zhCatalog = dicts['zh-CN'];
   const enCatalog = dicts['en'];
   const twCatalog = dicts['zh-TW'];
-  eq(enCatalog['model_catalog.title'], 'Online Model Catalog', 'en model_catalog.title');
+  eq(zhCatalog['model_catalog.title'], '在线模型', 'zh-CN model_catalog.title');
+  eq(enCatalog['model_catalog.title'], 'Online Models', 'en model_catalog.title');
   eq(enCatalog['model_catalog.refresh'], 'Refresh Catalog', 'en model_catalog.refresh');
   eq(enCatalog['model_catalog.current'], 'Current catalog: ', 'en model_catalog.current');
   eq(enCatalog['model_catalog.count_suffix'], ' items', 'en model_catalog.count_suffix');
   eq(enCatalog['model_catalog.updated'], 'Model catalog updated: ', 'en model_catalog.updated');
   eq(enCatalog['model_catalog.refresh_failed'], 'Online catalog refresh failed; keeping the current catalog: ', 'en model_catalog.refresh_failed');
-  eq(twCatalog['model_catalog.title'], '線上模型清單', 'zh-TW model_catalog.title');
+  eq(twCatalog['model_catalog.title'], '線上模型', 'zh-TW model_catalog.title');
   eq(twCatalog['model_catalog.refresh'], '重新整理清單', 'zh-TW model_catalog.refresh');
   eq(twCatalog['model_catalog.current'], '目前清單：', 'zh-TW model_catalog.current');
   eq(twCatalog['model_catalog.count_suffix'], ' 項', 'zh-TW model_catalog.count_suffix');

@@ -5706,7 +5706,7 @@
   "Ref2VA 未剪枝原版底座 (INT8 ConvRot · 仅本地识别)": "Ref2VA Unpruned Original Checkpoint (INT8 ConvRot · Local Detection Only)",
   "超分任务缺少输入图片/视频": "Upscale task is missing an input image/video",
   "未检测到所选超分模型权重，请先在「模型库」下载配套超分包。": "Selected upscale model weights not found; download the matching upscale package in Model Library first.",
-  "model_catalog.title": "Online Model Catalog",
+  "model_catalog.title": "Online Models",
   "model_catalog.hint": "Fetched from GitHub at startup; automatically falls back to the CNB mirror on failure or timeout",
   "model_catalog.refresh": "Refresh Catalog",
   "model_catalog.refreshing": "Refreshing…",

@@ -9989,40 +9989,13 @@ function _setHtmlCached(el, sig, html) {
   el.__telaHtmlSig = sig;
   el.innerHTML = html || '';
 }
-function renderModelCatalogMeta(m) {
-  const bar = document.getElementById('mgrCatalogBar');
-  const el = document.getElementById('mgrCatalogStatus');
-  if (!el) return;
-  const cm = m?.catalog_meta;
-  if (!cm) {
-    if (bar) bar.classList.add('hidden');
-    return;
-  }
-  if (bar) bar.classList.remove('hidden');
-  const status = String(cm.status || '');
-  const source = String(cm.source || 'embedded');
-  const count = Number(cm.count || (m?.catalog || []).length || 0);
-  const ver = cm.version ? ` · v${cm.version}` : '';
-  let line;
-  if (status === 'pending' || status === 'refreshing') {
-    line = I18n.t('model_catalog.loading');
-  } else if ((source === 'github' || source === 'cnb') && status === 'online') {
-    const src = source === 'github' ? 'GitHub' : 'CNB';
-    line = I18n.t('model_catalog.current') + `${src}${ver} · ${count}${I18n.t('model_catalog.count_suffix')}`;
-    if (cm.error) line += ` · ${I18n.t('model_catalog.stale_error')}`;
-  } else {
-    line = I18n.t('model_catalog.embedded_fallback');
-  }
-  el.textContent = line;
-  el.title = cm.error ? String(cm.error) : '';
-}
-
 let _modelCatalogRefreshing = false;
 async function refreshModelCatalog() {
   if (_modelCatalogRefreshing) return;
   _modelCatalogRefreshing = true;
   const btn = document.getElementById('mgrCatalogRefreshBtn');
-  if (btn) { btn.disabled = true; btn.textContent = I18n.t('model_catalog.refreshing'); }
+  // 按钮带 data-i18n-key；探测期间先跳过 I18n 观察器，避免“刷新中…”被立刻改回“刷新清单”。
+  if (btn) { btn.disabled = true; btn.setAttribute('data-i18n-skip', ''); btn.textContent = I18n.t('model_catalog.refreshing'); }
   try {
     const res = await apiJson('/api/model-catalog/refresh', { method: 'POST', body: JSON.stringify({}) });
     await loadStatus();
@@ -10041,7 +10014,7 @@ async function refreshModelCatalog() {
   } finally {
     _modelCatalogRefreshing = false;
     const b = document.getElementById('mgrCatalogRefreshBtn');
-    if (b) { b.disabled = false; b.textContent = I18n.t('model_catalog.refresh'); }
+    if (b) { b.disabled = false; b.removeAttribute('data-i18n-skip'); b.textContent = I18n.t('model_catalog.refresh'); }
   }
 }
 
@@ -10081,8 +10054,6 @@ function renderModelManager() {
   // v0.5.0 / REQ-11：CUDA kernel-image 自检失败（缺省 true，仅 ===false 触发，旧 fixture 零回归）。
   const kernelImageBad = doc.kernel_image_ok === false;
   const kernelImageErr = doc.kernel_image_error || '';
-
-  renderModelCatalogMeta(m);
 
   // Multi-GPU selector row (visible when multiple GPUs are present or CUDA_VISIBLE_DEVICES is set)
   const gpuRow = document.getElementById('mgrGpuRow');
@@ -10428,16 +10399,29 @@ async function saveModelSource(value) {
     toast(I18n.text('模型源已保存'));
   } catch (err) { toast(err.message); }
 }
-async function refreshSourceProbe(force = true) {
-  const badge = document.getElementById('mgrSourceProbeBadge');
-  if (badge) badge.textContent = I18n.text('探测中...');
+async function refreshSourceProbe(force = true, notify = false) {
+  let msg = I18n.t('model_source.probe_failed');
   try {
     const res = await apiJson('/api/probe' + (force ? '?force=1' : ''), { method: 'GET' });
     const parts = (res || []).filter(r => r.available)
       .map(r => `${r.label} ${r.latency_ms}ms ✓`);
-    if (badge) badge.textContent = parts.length ? parts.join(' · ') : I18n.t('model_source.probe_failed');
-  } catch {
-    if (badge) badge.textContent = I18n.t('model_source.probe_failed');
+    if (parts.length) msg = parts.join(' · ');
+  } catch { /* keep failure message */ }
+  if (notify) toast(msg);
+  return msg;
+}
+let _sourceReprobeBusy = false;
+async function reprobeModelSources() {
+  if (_sourceReprobeBusy) return;
+  _sourceReprobeBusy = true;
+  const btn = document.getElementById('mgrSourceReprobeBtn');
+  // 同上：临时跳过 I18n 文本重写，让“探测中...”在异步探测期间保持可见。
+  if (btn) { btn.disabled = true; btn.setAttribute('data-i18n-skip', ''); btn.textContent = I18n.text('探测中...'); }
+  try { await refreshSourceProbe(true, true); }
+  finally {
+    _sourceReprobeBusy = false;
+    const b = document.getElementById('mgrSourceReprobeBtn');
+    if (b) { b.disabled = false; b.removeAttribute('data-i18n-skip'); b.textContent = I18n.t('model_source.reprobe'); }
   }
 }
 

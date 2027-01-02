@@ -21,18 +21,6 @@
         <div class="seg" id="mgrPrecSeg" style="background:var(--surface);flex-shrink:0;"></div>
       </div>
 
-      <!-- 在线模型清单状态（启动自动拉取：GitHub 优先 / CNB 托底） -->
-      <div class="cfg-section" id="mgrCatalogBar" style="margin:0;">
-        <div class="lbl" style="margin:0;">
-          <span data-i18n-key="model_catalog.title">在线模型清单</span>
-          <span class="sub" data-i18n-key="model_catalog.hint">启动时从 GitHub 拉取，失败或超时自动改用 CNB 备用源</span>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span id="mgrCatalogStatus" class="sub" style="font-size:12px;" role="status"></span>
-          <button type="button" class="btn btn-sm" id="mgrCatalogRefreshBtn" onclick="refreshModelCatalog()" data-i18n-key="model_catalog.refresh">刷新清单</button>
-        </div>
-      </div>
-
       <!-- Multi-GPU Device Selector (shown on multi-GPU rigs or when CUDA_VISIBLE_DEVICES is set) -->
       <div id="mgrGpuRow" class="hidden" style="border:1px solid var(--line);border-radius:11px;padding:11px 14px;background:var(--soft);display:flex;flex-direction:column;gap:7px;">
         <div class="lbl" style="margin:0;">
@@ -82,24 +70,6 @@
         <div class="sub" id="mgrDirectoryScanResult" role="status"></div>
         <div class="pill-row" id="mgrDrivesRow"></div>
       </div>
-      <!-- 模型源选择器（增量需求 F-01）：下载通道四选项 -->
-      <div style="border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--soft);display:flex;flex-direction:column;gap:8px;">
-        <div class="lbl" style="margin:0;">
-          <span data-i18n-key="model_source.title">模型源（下载通道）</span>
-          <span class="sub" data-i18n-key="model_source.hint">自动探测会选最快可用源；所选源无该模型时自动降级到可用源</span>
-        </div>
-        <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
-          <select id="mgrModelSource" onchange="saveModelSource(this.value)" style="min-width:200px;">
-            <option value="auto" data-i18n-key="model_source.auto">自动探测</option>
-            <option value="modelscope" data-i18n-key="model_source.modelscope">ModelScope国内源</option>
-            <option value="huggingface" data-i18n-key="model_source.huggingface">HuggingFace国际源</option>
-            <option value="hf-mirror" data-i18n-key="model_source.hf-mirror">HF-Mirror 镜像</option>
-          </select>
-          <button type="button" class="btn btn-sm" onclick="refreshSourceProbe(true)" data-i18n-key="model_source.reprobe">重新探测</button>
-          <span class="sub" id="mgrSourceProbeBadge"></span>
-        </div>
-        <div class="sub" id="mgrSourceFallbackNotice" style="color:var(--warn,#e0a800);"></div>
-      </div>
       <div style="border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--soft);display:flex;flex-direction:column;gap:8px;">
         <div class="lbl" style="margin:0;">
           <span>附加模型目录（只读扩展扫描）</span>
@@ -115,9 +85,19 @@
 
       <!-- 4 Playstyle Cards (2x2) -->
       <div>
-        <div class="lbl" style="margin-bottom:8px;">
-          <span>勾选你想玩的功能（已按上方精度映射，自动包含 4 个核心底座文件）</span>
-          <button class="btn btn-sm" onclick="toggleAllPkgs()">全选全部功能</button>
+        <div class="lbl" style="margin-bottom:8px;flex-wrap:wrap;row-gap:6px;">
+          <span data-i18n-key="model_catalog.title">在线模型</span>
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
+            <button type="button" class="btn btn-sm" id="mgrCatalogRefreshBtn" onclick="refreshModelCatalog()" data-i18n-key="model_catalog.refresh">刷新清单</button>
+            <select id="mgrModelSource" onchange="saveModelSource(this.value)" aria-label="模型源" style="width:auto;flex:0 0 auto;max-width:100%;">
+              <option value="auto" data-i18n-key="model_source.auto">自动探测</option>
+              <option value="modelscope" data-i18n-key="model_source.modelscope">ModelScope国内源</option>
+              <option value="huggingface" data-i18n-key="model_source.huggingface">HuggingFace国际源</option>
+              <option value="hf-mirror" data-i18n-key="model_source.hf-mirror">HF-Mirror 镜像</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="mgrSourceReprobeBtn" onclick="reprobeModelSources()" data-i18n-key="model_source.reprobe">重新探测</button>
+            <button class="btn btn-sm" onclick="toggleAllPkgs()">全选全部功能</button>
+          </div>
         </div>
         <div class="pkg-grid" id="mgrPkgGrid"></div>
       </div>
