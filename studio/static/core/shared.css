@@ -1141,6 +1141,17 @@
   }
   .hw-box.warn { background: var(--amber-s); border-color: var(--amber-l); }
   .hw-box.err { background: var(--red-s); border-color: var(--red-l); }
+  /* 模型库「在线模型」工具栏：按钮与模型源下拉统一 28px 高度，顶/底边严格平齐 */
+  #modelsModal .mgr-online-toolbar > .btn,
+  #modelsModal .mgr-online-toolbar > select {
+    height: 28px; min-height: 28px; max-height: 28px;
+    padding-top: 0; padding-bottom: 0;
+    box-sizing: border-box; margin: 0;
+    font-size: 12px; line-height: 1;
+    flex: 0 0 auto;
+  }
+  #modelsModal .mgr-online-toolbar > .btn { white-space: nowrap; }
+  #modelsModal .mgr-online-toolbar > select { padding-left: 10px; padding-right: 10px; line-height: normal; }
   .pkg-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; }
   @media (max-width: 680px) { .pkg-grid { grid-template-columns: 1fr; } }
   .pkg {

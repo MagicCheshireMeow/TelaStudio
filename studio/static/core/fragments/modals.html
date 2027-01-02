@@ -87,7 +87,7 @@
       <div>
         <div class="lbl" style="margin-bottom:8px;flex-wrap:wrap;row-gap:6px;">
           <span data-i18n-key="model_catalog.title">在线模型</span>
-          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
+          <div class="mgr-online-toolbar" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
             <button type="button" class="btn btn-sm" id="mgrCatalogRefreshBtn" onclick="refreshModelCatalog()" data-i18n-key="model_catalog.refresh">刷新清单</button>
             <select id="mgrModelSource" onchange="saveModelSource(this.value)" aria-label="模型源" style="width:auto;flex:0 0 auto;max-width:100%;">
               <option value="auto" data-i18n-key="model_source.auto">自动探测</option>
