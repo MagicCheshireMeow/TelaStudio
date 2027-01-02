@@ -350,7 +350,7 @@ pub fn preflight(
             &mut conflicts,
             "L0",
             "tela_missing",
-            "未找到 Tela 引擎，请先在模型管家配置 tela/bin/tela.exe",
+            "未找到 Tela 引擎，请先在模型库配置 tela/bin/tela.exe",
             true,
         );
     }

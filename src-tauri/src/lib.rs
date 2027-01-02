@@ -229,6 +229,14 @@ pub fn run() {
             }
             spawn_taskbar_progress(app.handle().clone(), state.clone());
 
+            // 启动时在线拉取模型清单（GitHub 优先，失败/超时/无效时 CNB 托底；不阻塞首屏）。
+            tauri::async_runtime::spawn({
+                let s = state.clone();
+                async move {
+                    let _ = model_registry::refresh_catalog_for_state(&s).await;
+                }
+            });
+
             // 异步预热硬件/状态（不阻塞首屏）。
             tauri::async_runtime::spawn({
                 let s = state.clone();

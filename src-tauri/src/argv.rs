@@ -1660,7 +1660,7 @@ fn build_upscaler_spec(
             "L1",
             "error",
             true,
-            "未检测到所选超分模型权重，请先在「模型管家」下载配套超分包。".to_string(),
+            "未检测到所选超分模型权重，请先在「模型库」下载配套超分包。".to_string(),
             if is_standalone { "" } else { "关闭超分" },
             if is_standalone { json!({}) } else { json!({"upscaler": "off"}) },
         ));
@@ -1925,7 +1925,7 @@ fn build_latent_upscaler_spec(
             "L1",
             "error",
             true,
-            "未检测到所选潜空间二采模型，请在「模型管家」下载对应权重（`models/latent_upscale_models/`）。".to_string(),
+            "未检测到所选潜空间二采模型，请在「模型库」下载对应权重（`models/latent_upscale_models/`）。".to_string(),
             "关闭潜空间超分",
             json!({"latent_upscaler": "off"}),
         ));
@@ -2623,7 +2623,7 @@ pub fn compile_with_caps(
         if (!avail_tes.is_empty() && !has_prebuilt_w4a8) || (int8_cat_on && int4_cat_off) {
             conflicts.push(v0521_conflict(
                 "text_int4_missing_prebuilt_0522", "L1", "error", true,
-                format!("tela v0.5.22+ 中 `--quant text={}` 严格路由到预量化文件 `qwen3vl_32b_minimax_h3_int4.safetensors` (14.7 GB)，缺失时引擎会直接报错退出。请在『模型管家』下载 `qwen3vl_int4`，或在设置切换为 `auto` / `w4a16`（使用已有 INT8 权重的 CPU 实时重排）。", eff_tq),
+                format!("tela v0.5.22+ 中 `--quant text={}` 严格路由到预量化文件 `qwen3vl_32b_minimax_h3_int4.safetensors` (14.7 GB)，缺失时引擎会直接报错退出。请在『模型库』下载 `qwen3vl_int4`，或在设置切换为 `auto` / `w4a16`（使用已有 INT8 权重的 CPU 实时重排）。", eff_tq),
                 "文本量化切为 auto", json!({"text_quant": "auto"}),
             ));
         }
@@ -2676,7 +2676,7 @@ pub fn compile_with_caps(
                     if scan_ref.is_some() && !installed {
                         conflicts.push(v0521_conflict(
                             "vae_dec_fp16_missing_weights", "L1", "error", true,
-                            "`vae-video-dec=fp16` 原生无损解码需安装 `minimax_h3_video_vae_fp16.safetensors` (4.8 GB)，请在『模型管家』下载或切回默认 `int8`。".to_string(),
+                            "`vae-video-dec=fp16` 原生无损解码需安装 `minimax_h3_video_vae_fp16.safetensors` (4.8 GB)，请在『模型库』下载或切回默认 `int8`。".to_string(),
                             "VAE 解码切为 int8", json!({"vae_dec_quant": "int8"}),
                         ));
                     }

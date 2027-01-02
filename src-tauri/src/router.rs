@@ -101,6 +101,20 @@ pub async fn dispatch(
             crate::self_update::start_download(state).await
         }
         ("POST", "/api/app-update/apply") => crate::self_update::apply_update(state).await,
+        // 在线模型清单：启动自动拉取（GitHub 优先 / CNB 托底），并提供状态查询与手动刷新。
+        ("GET", "/api/model-catalog/status") => Ok(json!({
+            "ok": true,
+            "catalog": crate::model_registry::catalog_meta_json(),
+        })),
+        ("POST", "/api/model-catalog/refresh") => {
+            let res = crate::model_registry::refresh_catalog_for_state(state).await;
+            Ok(json!({
+                "ok": true,
+                "updated": res.updated,
+                "error": res.error,
+                "catalog": crate::model_registry::catalog_meta_json(),
+            }))
+        }
         ("POST", "/api/preview-cmd") => {
             let task = body
                 .get("task")
@@ -949,6 +963,25 @@ mod tests {
         let upd = dispatch(&state, "/api/update/check", "POST", None, Some(&json!({})), None).await;
         assert!(upd.is_err());
         assert_eq!(upd.unwrap_err().code_name(), "NOT_FOUND");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn model_catalog_status_route_contract() {
+        use crate::paths::AppPaths;
+        let root = std::env::temp_dir().join(format!("tela_router_model_catalog_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let state = AppState::new(AppPaths::from_root(root.clone()));
+        let r = dispatch(&state, "/api/model-catalog/status", "GET", None, None, Some("zh-CN"))
+            .await
+            .unwrap();
+        assert_eq!(r["ok"], true);
+        let meta = &r["catalog"];
+        assert_eq!(meta["github_url"], crate::model_registry::CATALOG_GITHUB_URL);
+        assert_eq!(meta["cnb_url"], crate::model_registry::CATALOG_CNB_URL);
+        assert!(meta["status"].is_string());
+        assert!(meta["source"].is_string());
+        assert!(meta["count"].as_u64().unwrap_or(0) >= 45);
         let _ = std::fs::remove_dir_all(&root);
     }
 

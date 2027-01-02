@@ -31,9 +31,13 @@ function hasControlChars(s) {
   return /[\u0000-\u001f\u007f]/.test(s);
 }
 
+function hasHtmlMeta(s) {
+  return /[<>"'&`]/.test(s);
+}
+
 function isSafeFilename(v) {
   return typeof v === 'string' && v.length > 0 && v.length <= 200
-    && v.endsWith('.safetensors') && !/[\\/:*?"<>|\u0000-\u001f\u007f]/.test(v)
+    && v.endsWith('.safetensors') && /^[A-Za-z0-9._-]+$/.test(v)
     && !v.includes('..') && v !== '.';
 }
 
@@ -44,7 +48,8 @@ function isSafeRelPath(v) {
 }
 
 function isRepoSlug(v) {
-  return typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
+  if (typeof v !== 'string' || v.includes('..')) return false;
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
 }
 
 function validateManifest(manifest) {
@@ -77,12 +82,12 @@ function validateManifest(manifest) {
     else if (seen.has(id)) errors.push(`${who}: duplicate id`);
     else seen.add(id);
 
-    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 200 || hasControlChars(m.name)) {
+    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 200 || hasControlChars(m.name) || hasHtmlMeta(m.name)) {
       errors.push(`${who}: invalid name`);
     }
     if (!CATEGORIES.has(m.category)) errors.push(`${who}: invalid category`);
     if (!isSafeFilename(m.filename)) errors.push(`${who}: invalid filename`);
-    if (m.alt_filenames != null) {
+    if (m.alt_filenames !== undefined) {
       if (!Array.isArray(m.alt_filenames) || m.alt_filenames.length > 20) errors.push(`${who}: invalid alt_filenames`);
       else m.alt_filenames.forEach((a, ai) => { if (!isSafeFilename(a)) errors.push(`${who}: invalid alt_filenames[${ai}]`); });
     }
@@ -90,11 +95,11 @@ function validateManifest(manifest) {
       errors.push(`${who}: invalid size_gb`);
     }
     for (const k of ['group', 'precision', 'role', 'badge']) {
-      if (m[k] != null && (typeof m[k] !== 'string' || m[k].length > 64 || hasControlChars(m[k]))) {
+      if (m[k] !== undefined && (typeof m[k] !== 'string' || m[k].length > 64 || hasControlChars(m[k]) || hasHtmlMeta(m[k]))) {
         errors.push(`${who}: invalid ${k}`);
       }
     }
-    if (m.desc != null && (typeof m.desc !== 'string' || m.desc.length > 500 || hasControlChars(m.desc))) {
+    if (m.desc !== undefined && (typeof m.desc !== 'string' || m.desc.length > 500 || hasControlChars(m.desc) || hasHtmlMeta(m.desc))) {
       errors.push(`${who}: invalid desc`);
     }
     for (const [repoKey, pathKey] of [['ms_repo', 'ms_path'], ['hf_repo', 'hf_path']]) {
@@ -105,13 +110,13 @@ function validateManifest(manifest) {
       if (hasPath && !isSafeRelPath(m[pathKey])) errors.push(`${who}: invalid ${pathKey}`);
     }
     const extras = Object.keys(m).filter(k => !KNOWN_FIELDS.has(k));
-    if (extras.length > 16) errors.push(`${who}: too many extra fields`);
     extras.forEach(k => {
       const v = m[k];
-      const ok = typeof v === 'string' ? (v.length <= 200 && !hasControlChars(v))
-        : typeof v === 'number' ? Number.isFinite(v)
-        : typeof v === 'boolean';
-      if (!ok) errors.push(`${who}: invalid extra field ${k}`);
+      let ok = false;
+      if (k === 'is_unpruned') ok = typeof v === 'boolean';
+      else if (k === 'scale_factor') ok = Number.isInteger(v) && v >= 1 && v <= 16;
+      else if (k === 'variant' || k === 'upscaler_family') ok = typeof v === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(v);
+      if (!ok) errors.push(`${who}: unsupported extra field ${k}`);
     });
   });
   for (const core of REQUIRED_CORE_IDS) {

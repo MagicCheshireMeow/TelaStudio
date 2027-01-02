@@ -63,7 +63,7 @@ function makeContext() {
     ['请先填写第 3 镜的提示词或上传首尾帧', 'Enter a prompt or upload first/last frames for shot 3 first'],
     ['语言包 ja 不可用，已回退简体中文', 'Language pack ja is unavailable; falling back to Simplified Chinese.'],
     ['开启局部精修 (--facefix) 请同时上传黑白遮罩 (--mask)', 'FaceFix (--facefix) is enabled; upload a black-and-white mask (--mask) as well'],
-    ['⛔ 未找到 Tela 引擎，请先在模型管家配置 tela/bin/tela.exe', '⛔ Tela engine not found — configure tela/bin/tela.exe in Model Manager first'],
+    ['⛔ 未找到 Tela 引擎，请先在模型库配置 tela/bin/tela.exe', '⛔ Tela engine not found — configure tela/bin/tela.exe in Model Library first'],
     ['未检测到 Tela 引擎（tela/bin/tela.exe）；最新版本 v0.6.3，推荐下载 cu128（tela-windows-x86_64-cu128.zip）。', 'Tela engine not detected (tela/bin/tela.exe); latest version v0.6.3, recommended download cu128 (tela-windows-x86_64-cu128.zip).'],
     ['nvidia-smi 不可用 → 默认 cu128 回退（tela-windows-x86_64-cu128.zip）', 'nvidia-smi unavailable → defaulting to cu128 fallback (tela-windows-x86_64-cu128.zip)'],
     ['未检测到 NVIDIA 显卡，将按上游默认规则选择 cu128 预编译包。', 'No NVIDIA GPU detected; following upstream defaults, the cu128 prebuilt package will be used.'],
@@ -76,15 +76,15 @@ function makeContext() {
     ['确定一键清空全部 5 个作品？将删除输出目录中的作品文件与元数据，无法恢复。', 'Clear all 5 creations? Their files and metadata in the output folder will be deleted; this cannot be undone.'],
     ['确定删除所选 4 条历史记录？', 'Delete the 4 selected history entries?'],
     ['⛔ 超分任务缺少输入图片/视频', '⛔ Upscale task is missing an input image/video'],
-    ['⛔ 未检测到所选超分模型权重，请先在「模型管家」下载配套超分包。', '⛔ Selected upscale model weights not found; download the matching upscale package in Model Manager first.'],
+    ['⛔ 未检测到所选超分模型权重，请先在「模型库」下载配套超分包。', '⛔ Selected upscale model weights not found; download the matching upscale package in Model Library first.'],
     ['TAEH3 实时多帧预览解码器 (INT8 · 9.9MB)', 'TAEH3 Real-Time Multi-Frame Preview Decoder (INT8 · 9.9MB)'],
     ['FL2VA 未剪枝原版底座 (INT8 ConvRot · 仅本地识别)', 'FL2VA Unpruned Original Checkpoint (INT8 ConvRot · Local Detection Only)'],
   ];
   for (const [src, expected] of enCases) eq(ctx.I18n.text(src), expected, `en 动态翻译不匹配: ${src}`);
 
   // 就绪条多条原因拼接后也必须逐条翻译（不能残留中文或丢失分隔空格）。
-  eq(ctx.I18n.text('未找到 Tela 引擎，请先在模型管家配置 tela/bin/tela.exe；请先配置模型目录'),
-    'Tela engine not found — configure tela/bin/tela.exe in Model Manager first; Set a model folder first.',
+  eq(ctx.I18n.text('未找到 Tela 引擎，请先在模型库配置 tela/bin/tela.exe；请先配置模型目录'),
+    'Tela engine not found — configure tela/bin/tela.exe in Model Library first; Set a model folder first.',
     '多原因就绪条拼接翻译');
 
   // 路径/文件名保护：文件名中的中文与扩展名必须原样保留，同时句子前缀正常翻译。
@@ -114,7 +114,7 @@ function makeContext() {
     ['正在提取第 2 镜尾帧...', '正在擷取第 2 鏡尾幀...'],
     ['请先填写第 3 镜的提示词或上传首尾帧', '請先填寫第 3 鏡的提示詞或上傳首尾幀'],
     ['确定一键清空全部已保存提示词？共 5 条，无法恢复。', '確定一鍵清空全部已儲存提示詞？共 5 條，無法復原。'],
-    ['⛔ 未找到 Tela 引擎，请先在模型管家配置 tela/bin/tela.exe', '⛔ 找不到 Tela 引擎，請先在模型管家設定 tela/bin/tela.exe'],
+    ['⛔ 未找到 Tela 引擎，请先在模型库配置 tela/bin/tela.exe', '⛔ 找不到 Tela 引擎，請先在模型庫設定 tela/bin/tela.exe'],
     ['超分任务缺少输入图片/视频', '超分任務缺少輸入圖片/影片'],
     ['TAEH3 实时多帧预览解码器 (INT8 · 9.9MB)', 'TAEH3 即時多幀預覽解碼器 (INT8 · 9.9MB)'],
     ['未检测到 Tela 引擎（tela/bin/tela.exe）；最新版本 v0.6.3，推荐下载 cu128（tela-windows-x86_64-cu128.zip）。', '未偵測到 Tela 引擎（tela/bin/tela.exe）；最新版本 v0.6.3，推薦下載 cu128（tela-windows-x86_64-cu128.zip）。'],
@@ -125,6 +125,22 @@ function makeContext() {
   for (const [src, expected] of twCases) eq(ctx.I18n.text(src), expected, `繁中动态翻译不匹配: ${src}`);
   eq(ctx.I18n.t('action.close'), '關閉', '繁中 action.close 键');
   eq(ctx.I18n.t('镜像'), '鏡像', '繁中镜像用词');
+
+  // 在线模型清单（模型库）新增键：三语按 key 直接取值，英文/繁中不得回落中文。
+  const enCatalog = dicts['en'];
+  const twCatalog = dicts['zh-TW'];
+  eq(enCatalog['model_catalog.title'], 'Online Model Catalog', 'en model_catalog.title');
+  eq(enCatalog['model_catalog.refresh'], 'Refresh Catalog', 'en model_catalog.refresh');
+  eq(enCatalog['model_catalog.current'], 'Current catalog: ', 'en model_catalog.current');
+  eq(enCatalog['model_catalog.count_suffix'], ' items', 'en model_catalog.count_suffix');
+  eq(enCatalog['model_catalog.updated'], 'Model catalog updated: ', 'en model_catalog.updated');
+  eq(enCatalog['model_catalog.refresh_failed'], 'Online catalog refresh failed; keeping the current catalog: ', 'en model_catalog.refresh_failed');
+  eq(twCatalog['model_catalog.title'], '線上模型清單', 'zh-TW model_catalog.title');
+  eq(twCatalog['model_catalog.refresh'], '重新整理清單', 'zh-TW model_catalog.refresh');
+  eq(twCatalog['model_catalog.current'], '目前清單：', 'zh-TW model_catalog.current');
+  eq(twCatalog['model_catalog.count_suffix'], ' 項', 'zh-TW model_catalog.count_suffix');
+  eq(twCatalog['model_catalog.updated'], '模型清單已更新：', 'zh-TW model_catalog.updated');
+  eq(twCatalog['model_catalog.embedded_fallback'], '線上拉取失敗，目前使用內建備援清單', 'zh-TW model_catalog.embedded_fallback');
 
   console.log(`i18n dynamic tests passed: ${checks} checks`);
 })().catch((err) => { console.error(err); process.exit(1); });

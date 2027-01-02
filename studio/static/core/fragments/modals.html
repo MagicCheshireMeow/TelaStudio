@@ -5,7 +5,7 @@
   <div class="modal">
     <div class="modal-h">
       <div>
-        <div style="font-size:16px;font-weight:700;">模型管家与硬件自检</div>
+        <div style="font-size:16px;font-weight:700;">模型库与硬件自检</div>
         <div class="sub">Tela 支持 50 层按块流式运行：小显存默认推荐轻量版，满足内存条件也可自由选用 21G 原版 INT8</div>
       </div>
       <button class="btn btn-sm" onclick="closeModal('modelsModal')" data-i18n-key="action.close">关闭</button>
@@ -19,6 +19,18 @@
           <div style="font-size:12px;color:var(--ink-2);margin-top:3px;" id="mgrHwDesc"></div>
         </div>
         <div class="seg" id="mgrPrecSeg" style="background:var(--surface);flex-shrink:0;"></div>
+      </div>
+
+      <!-- 在线模型清单状态（启动自动拉取：GitHub 优先 / CNB 托底） -->
+      <div class="cfg-section" id="mgrCatalogBar" style="margin:0;">
+        <div class="lbl" style="margin:0;">
+          <span data-i18n-key="model_catalog.title">在线模型清单</span>
+          <span class="sub" data-i18n-key="model_catalog.hint">启动时从 GitHub 拉取，失败或超时自动改用 CNB 备用源</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span id="mgrCatalogStatus" class="sub" style="font-size:12px;" role="status"></span>
+          <button type="button" class="btn btn-sm" id="mgrCatalogRefreshBtn" onclick="refreshModelCatalog()" data-i18n-key="model_catalog.refresh">刷新清单</button>
+        </div>
       </div>
 
       <!-- Multi-GPU Device Selector (shown on multi-GPU rigs or when CUDA_VISIBLE_DEVICES is set) -->
@@ -338,7 +350,7 @@
           <option value="linear">linear（原生线性预览）</option>
           <option value="off">off（关闭预览）</option>
         </select>
-        <div class="sub">TAEH3 预览模型需在模型管家下载 taeh3_preview_int8；未安装时 auto 自动回落 linear。</div>
+        <div class="sub">TAEH3 预览模型需在模型库下载 taeh3_preview_int8；未安装时 auto 自动回落 linear。</div>
       </div>
       <div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft);display:flex;flex-direction:column;gap:8px;">
         <div class="lbl" style="margin:0;">
@@ -389,7 +401,7 @@
         </div>
       </div>
 
-      <!-- Tab 2: AI & MCP (FFmpeg details now live in the 模型管家与硬件自检 area) -->
+      <!-- Tab 2: AI & MCP (FFmpeg details now live in the 模型库与硬件自检 area) -->
       <div class="cfg-pane hidden" id="cfgPane-ai">
         <div class="cfg-section">
           <div class="lbl" style="margin:0;"><span>AI 写词 / 视觉识别接口（OpenAI 兼容，留空可纯离线使用）</span></div>
@@ -628,7 +640,7 @@
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px;">
           <button type="button" class="btn btn-sm btn-blue" id="updTelaUpdateBtn" onclick="openEngineModalFromAbout()">自动下载 / 更新引擎</button>
           <a class="btn btn-sm" id="updTelaLink" href="https://github.com/sfumato-ai/tela/releases" target="_blank" rel="noopener" onclick="openExternal(event, this.href)">前往 Tela 官方 Releases ↗</a>
-          <button type="button" class="btn btn-sm" onclick="closeModal('updateModal');openModal('modelsModal')">打开模型管家</button>
+          <button type="button" class="btn btn-sm" onclick="closeModal('updateModal');openModal('modelsModal')">打开模型库</button>
         </div>
       </div>
 

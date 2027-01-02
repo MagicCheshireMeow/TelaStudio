@@ -453,7 +453,9 @@ pub fn scan_models(cfg: &Config, gpu_cc: i32) -> Value {
     let mut cache: HashMap<String, Arc<DirIndex>> = HashMap::new();
     let mut tae_entry: Option<(String, bool)> = None;
 
-    for entry in model_registry::catalog() {
+    let (catalog_snapshot, catalog_generation_at_start, catalog_meta_at_start) =
+        model_registry::catalog_snapshot();
+    for entry in catalog_snapshot.iter() {
         let found = find_catalog_file(entry, &roots, &mut cache);
         let installed_path = found.as_ref().map(|(p, _, _)| p.clone());
         let from_fallback = found.as_ref().map(|(_, fb, _)| *fb).unwrap_or(false);
@@ -694,6 +696,10 @@ pub fn scan_models(cfg: &Config, gpu_cc: i32) -> Value {
             .map(|a| a.iter().any(|d| d.get("role").and_then(|v| v.as_str()) == Some("image")))
             .unwrap_or(false);
         m.insert("has_h3_image_dit".to_string(), json!(has_h3_img));
+        // 在线模型清单状态与代次：使用扫描开始时的同一份原子快照，避免并发在线刷新导致
+        // 旧目录条目被贴上最新代次并写入缓存（缓存命中会逐次核对当前代次）。
+        m.insert("catalog_meta".to_string(), catalog_meta_at_start);
+        m.insert("catalog_generation".to_string(), json!(catalog_generation_at_start));
     }
     summary
 }
@@ -701,6 +707,12 @@ pub fn scan_models(cfg: &Config, gpu_cc: i32) -> Value {
 /// /api/status 用的精简扫描摘要。
 pub fn scan_summary(cfg: &Config, gpu_cc: i32) -> Value {
     scan_models(cfg, gpu_cc)
+}
+
+/// 摘要是否与当前运行时模型目录代次一致（在线清单替换后旧缓存立即失效）。
+fn scan_catalog_generation_ok(summary: &Value) -> bool {
+    summary.get("catalog_generation").and_then(|v| v.as_u64())
+        == Some(model_registry::catalog_generation())
 }
 
 /// 供 preview-cmd/任务编译读取的扫描摘要：优先复用 8s 模型扫描缓存（不依赖 gpu_cc），
@@ -713,7 +725,10 @@ pub fn scan_summary_for_preview(state: &AppState, cfg: &Config) -> Value {
     };
     if let Ok(guard) = state.models_scan_cache.read() {
         if let Some((at, key, _, summary)) = guard.as_ref() {
-            if at.elapsed() < std::time::Duration::from_secs(8) && *key == key_dirs {
+            if at.elapsed() < std::time::Duration::from_secs(8)
+                && *key == key_dirs
+                && scan_catalog_generation_ok(summary)
+            {
                 return summary.clone();
             }
         }
@@ -742,7 +757,11 @@ pub fn scan_summary_cached(state: &AppState, cfg: &Config, gpu_cc: i32) -> Value
     };
     if let Ok(guard) = state.models_scan_cache.read() {
         if let Some((at, key, cached_cc, summary)) = guard.as_ref() {
-            if at.elapsed() < TTL && *key == key_dirs && *cached_cc == gpu_cc {
+            if at.elapsed() < TTL
+                && *key == key_dirs
+                && *cached_cc == gpu_cc
+                && scan_catalog_generation_ok(summary)
+            {
                 return summary.clone();
             }
         }
@@ -900,7 +919,7 @@ pub fn download_bundle(
     let chosen = chosen.trim().trim_matches('"').trim().to_string();
     if chosen.is_empty() {
         return Err(AppError::invalid(
-            "请先选择模型存放目录。怎么补：在『模型管家 → 模型存放目录』点击选择文件夹，或在输入框粘贴已有目录的绝对路径。补完请重试当前操作。",
+            "请先选择模型存放目录。怎么补：在『模型库 → 模型存放目录』点击选择文件夹，或在输入框粘贴已有目录的绝对路径。补完请重试当前操作。",
         ));
     }
     let models_dir = PathBuf::from(&chosen);
@@ -1164,7 +1183,8 @@ mod tests {
 
     #[test]
     fn catalog_entries_expose_full_contract() {
-        let items: Vec<Value> = model_registry::catalog()
+        let catalog_snapshot = model_registry::catalog();
+        let items: Vec<Value> = catalog_snapshot
             .iter()
             .map(|entry| status_entry(&serde_json::to_value(entry).unwrap_or(json!({})), None))
             .collect();
@@ -1442,6 +1462,29 @@ mod tests {
             loras.iter().any(|l| l["filename"].as_str().unwrap_or("").contains("ref2v_turbo_8step")
                 && l["role"] == "ref2va"),
             "ref2v_turbo LoRA 应动态识别为 ref2va: {:?}", loras
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_summary_exposes_catalog_meta_and_generation() {
+        let root = std::env::temp_dir().join(format!("tela_catalog_meta_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::create_dir_all(&root);
+        let mut cfg = Config::default();
+        cfg.models_dir = root.to_string_lossy().to_string();
+        let summary = scan_models(&cfg, 86);
+        assert_eq!(
+            summary["catalog_meta"]["github_url"],
+            crate::model_registry::CATALOG_GITHUB_URL
+        );
+        assert_eq!(
+            summary["catalog_meta"]["cnb_url"],
+            crate::model_registry::CATALOG_CNB_URL
+        );
+        assert_eq!(
+            summary["catalog_generation"].as_u64(),
+            Some(crate::model_registry::catalog_generation())
         );
         let _ = std::fs::remove_dir_all(&root);
     }

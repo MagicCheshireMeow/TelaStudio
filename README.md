@@ -19,7 +19,7 @@
 - **双界面模式**：极简模式与工作台模式，支持「极简 / 工作台」双皮肤即时切换，状态、表单与运行中任务保持不丢失。
 - **多任务工作流**：视频生成、视频换人 / 编辑、超清生图、高清超分，覆盖新手与专业两套参数面板。
 - **引擎与运行环境管理**：检测本机 `tela` 引擎版本与硬件匹配度，支持从 `sfumato-ai/tela` Releases 自动下载 / 更新引擎、补齐 FFmpeg、配置 `PATH`。
-- **模型管理**：模型管家、硬件自检、多源模型下载、显存预算与量化方案选择、参考模型 / LoRA / 配方支持。
+- **模型库**：硬件自检、多源模型下载、显存预算与量化方案选择、参考模型 / LoRA / 配方支持；启动时在线拉取可用模型清单（GitHub 优先、CNB 托底，离线或失败时回退内置目录）。
 - **任务队列与历史**：队列排队 / 取消 / 重试、实时日志流、HUD 进度、Windows 任务栏原生进度条、历史记录与画廊分页。
 - **资产中心与提示词库**：作品、参考素材、提示词、模型与配方集中管理，支持批量删除、一键清空、搜索与筛选。
 - **AI 辅助（可选）**：兼容 OpenAI 接口的提示词扩写、看片写词、视觉识别；未配置 API 时可纯离线使用。
@@ -97,10 +97,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-msvc.ps1
 ├─ studio/
 │  ├─ static/                 # 静态前端（core / shells / locales / assets）
 │  └─ skills/                 # 内嵌的提示词撰写规范资源
-├─ scripts/                   # 构建与语言包压缩脚本
+├─ scripts/                   # 构建、语言包压缩与模型清单校验脚本
+├─ models.json                # 在线可用模型清单（启动时 GitHub 优先 / CNB 托底拉取）
 ├─ TELA_VERSION.marker        # 语义版本真源
 ├─ LICENSE                    # 许可证
 └─ README.md
+```
+
+## 模型清单维护
+
+在线可用模型清单保存在仓库根目录 `models.json`。应用每次启动都会从 [GitHub Raw](https://raw.githubusercontent.com/MagicCheshireMeow/TelaStudio/main/models.json) 在线拉取，遇到不可用、慢速超时、非 2xx 或清单校验失败时自动改用 [CNB Raw](https://cnb.cool/MagicCheshireMeow/TelaStudio/-/git/raw/main/models.json) 托底；两者均不可用时回退到程序内置的离线模型目录。
+
+清单使用 `schema: 1`，包含 `version`、`updated_at` 与 `models` 数组，模型条目字段与 `src-tauri/src/catalog.json` 保持一致。修改清单后请运行校验脚本再提交：
+
+```powershell
+node scripts\validate-models-manifest.cjs
 ```
 
 ## 多语言

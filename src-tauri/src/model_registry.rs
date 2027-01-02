@@ -1,5 +1,6 @@
-//! 模型注册表（T03）：40 条 MODEL_CATALOG（从 Python 完整移植，内嵌 JSON），
-//! 10 类 safetensors header 检查、build_bundle_model_ids、_is_valid_downloaded_model 等价校验。
+//! 模型注册表（T03）：内嵌 45 条兜底模型目录 + 启动时从仓库 models.json 在线拉取
+//! （GitHub 优先，失败/慢速超时/校验失败时 CNB 托底），10 类 safetensors header 检查、
+//! build_bundle_model_ids、_is_valid_downloaded_model 等价校验。
 
 use crate::source_probe::SourceKind;
 use serde::{Deserialize, Serialize};
@@ -8,15 +9,41 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::{Duration, UNIX_EPOCH};
 
 /// diffusion 模型 header 检查结果缓存：key=path，value=(mtime_ns, size, gpu_cc, result)。
 /// 模型文件未变化时复用，避免每次模型扫描（8s TTL 过期后）重复读取/解析 safetensors header。
 static DIFFUSION_HEADER_CACHE: OnceLock<Mutex<HashMap<String, (u128, u64, i32, Value)>>> = OnceLock::new();
 
-/// 40 条模型目录（从 studio/model_registry.py 原样导出，编译期内联）。
+/// 内嵌兜底模型目录（离线或在线清单不可用时使用；在线清单见仓库根目录 models.json）。
 const CATALOG_JSON: &str = include_str!("catalog.json");
+/// 在线模型清单 schema 版本（与 scripts/validate-models-manifest.cjs 保持一致）。
+pub const CATALOG_MANIFEST_SCHEMA: u32 = 1;
+/// 在线清单地址：GitHub 优先，CNB 托底。
+pub const CATALOG_GITHUB_URL: &str =
+    "https://raw.githubusercontent.com/MagicCheshireMeow/TelaStudio/main/models.json";
+pub const CATALOG_CNB_URL: &str =
+    "https://cnb.cool/MagicCheshireMeow/TelaStudio/-/git/raw/main/models.json";
+const CATALOG_MAX_BYTES: usize = 512 * 1024;
+const CATALOG_MAX_MODELS: usize = 300;
+const CATALOG_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+const CATALOG_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const CATALOG_REQUIRED_CORE_IDS: [&str; 4] =
+    ["qwen3vl_int4", "video_vae_int8", "audio_vae_fp32", "image_vae_2d"];
+const CATALOG_CATEGORIES: [&str; 10] = [
+    "diffusion_models",
+    "text_encoders",
+    "vae",
+    "vae_approx",
+    "loras",
+    "upscale_models",
+    "latent_upscale_models",
+    "model_patches",
+    "controlnet",
+    "dials",
+];
 
 /// 单个模型条目（含双源字段 ms_*/hf_*）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,34 +114,518 @@ impl ModelEntry {
     }
 }
 
-/// 加载目录（缓存）。
-pub fn catalog() -> &'static Vec<ModelEntry> {
-    static CATALOG: OnceLock<Vec<ModelEntry>> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        serde_json::from_str(CATALOG_JSON).unwrap_or_else(|err| {
-            eprintln!("[model_registry] catalog JSON 解析失败: {}", err);
-            Vec::new()
-        })
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CatalogManifest {
+    schema: u32,
+    version: String,
+    updated_at: String,
+    models: Vec<ModelEntry>,
+}
+
+#[derive(Debug, Clone)]
+struct CatalogMeta {
+    source: String,
+    status: String,
+    version: String,
+    updated_at: String,
+    fetched_at: String,
+    error: String,
+}
+
+#[derive(Clone)]
+struct CatalogStore {
+    entries: Arc<Vec<ModelEntry>>,
+    meta: CatalogMeta,
+}
+
+static CATALOG_STORE: OnceLock<RwLock<CatalogStore>> = OnceLock::new();
+static CATALOG_GENERATION: AtomicU64 = AtomicU64::new(0);
+static CATALOG_REFRESH_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+fn now_iso() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+fn initial_store() -> CatalogStore {
+    let entries = serde_json::from_str::<Vec<ModelEntry>>(CATALOG_JSON).unwrap_or_else(|err| {
+        eprintln!("[model_registry] catalog JSON 解析失败: {}", err);
+        Vec::new()
+    });
+    CatalogStore {
+        entries: Arc::new(entries),
+        meta: CatalogMeta {
+            source: "embedded".to_string(),
+            status: "pending".to_string(),
+            version: String::new(),
+            updated_at: String::new(),
+            fetched_at: String::new(),
+            error: String::new(),
+        },
+    }
+}
+
+fn catalog_store() -> &'static RwLock<CatalogStore> {
+    CATALOG_STORE.get_or_init(|| RwLock::new(initial_store()))
+}
+
+fn with_store_write<R>(f: impl FnOnce(&mut CatalogStore) -> R) -> R {
+    let mut guard = match catalog_store().write() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    f(&mut guard)
+}
+
+/// 当前生效的模型目录快照（启动在线拉取成功后替换为在线清单，失败时保留内嵌兜底）。
+pub fn catalog() -> Arc<Vec<ModelEntry>> {
+    match catalog_store().read() {
+        Ok(guard) => guard.entries.clone(),
+        Err(poisoned) => poisoned.into_inner().entries.clone(),
+    }
+}
+
+/// 原子快照：同一读锁内取得目录条目、目录代次与元信息，保证扫描摘要三者一致。
+/// 代次在写锁内递增，因此扫描若与在线清单切换并发，旧条目只会携带旧代次，不会被缓存误用。
+pub fn catalog_snapshot() -> (Arc<Vec<ModelEntry>>, u64, Value) {
+    let guard = match catalog_store().read() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let generation = CATALOG_GENERATION.load(Ordering::SeqCst);
+    let meta = catalog_meta_from_store(&guard);
+    (guard.entries.clone(), generation, meta)
+}
+
+/// 目录代次：在线清单替换或清单状态/错误变化时递增，供模型扫描缓存判断是否需要重扫。
+pub fn catalog_generation() -> u64 {
+    CATALOG_GENERATION.load(Ordering::SeqCst)
+}
+
+fn catalog_meta_from_store(store: &CatalogStore) -> Value {
+    let meta = &store.meta;
+    json!({
+        "source": meta.source,
+        "status": meta.status,
+        "version": meta.version,
+        "updated_at": meta.updated_at,
+        "fetched_at": meta.fetched_at,
+        "error": meta.error,
+        "count": store.entries.len(),
+        "github_url": CATALOG_GITHUB_URL,
+        "cnb_url": CATALOG_CNB_URL,
     })
 }
 
-/// 按 id 查找。
-pub fn by_id(id: &str) -> Option<&'static ModelEntry> {
-    catalog().iter().find(|m| m.id == id)
+/// 当前模型清单来源与状态（供 /api/status、/api/model-catalog/status 与模型库界面展示）。
+pub fn catalog_meta_json() -> Value {
+    match catalog_store().read() {
+        Ok(guard) => catalog_meta_from_store(&guard),
+        Err(poisoned) => catalog_meta_from_store(&poisoned.into_inner()),
+    }
+}
+
+/// 按 id 查找（返回克隆，调用方持有独立条目，不受后续在线清单替换影响）。
+pub fn by_id(id: &str) -> Option<ModelEntry> {
+    catalog().iter().find(|m| m.id == id).cloned()
 }
 
 /// 按 id 批量查找（去重保序，跳过无效 id）。
-pub fn resolve_ids(ids: &[String]) -> Vec<&'static ModelEntry> {
+pub fn resolve_ids(ids: &[String]) -> Vec<ModelEntry> {
+    let snapshot = catalog();
     let mut seen = std::collections::HashSet::new();
     ids.iter()
         .filter_map(|id| {
             if seen.insert(id.as_str()) {
-                by_id(id)
+                snapshot.iter().find(|m| m.id == *id).cloned()
             } else {
                 None
             }
         })
         .collect()
+}
+
+fn has_control_chars(s: &str) -> bool {
+    s.chars().any(|c| (c as u32) < 0x20 || c == '\u{7f}')
+}
+
+fn has_html_meta(s: &str) -> bool {
+    s.chars()
+        .any(|c| matches!(c, '<' | '>' | '"' | '\'' | '&' | '`'))
+}
+
+fn valid_model_id(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 64
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'-' | b'.'))
+}
+
+fn safe_filename(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 200
+        && s.ends_with(".safetensors")
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn safe_rel_path(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 300
+        && !s.starts_with('/')
+        && !s.contains('\\')
+        && !s.contains('?')
+        && !s.contains('#')
+        && s.split('/').all(|seg| {
+            !seg.is_empty()
+                && seg != "."
+                && seg != ".."
+                && seg.len() <= 200
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        })
+}
+
+fn repo_slug(s: &str) -> bool {
+    let mut parts = s.split('/');
+    let owner = match parts.next() {
+        Some(v) => v,
+        None => return false,
+    };
+    let name = match parts.next() {
+        Some(v) => v,
+        None => return false,
+    };
+    if parts.next().is_some() {
+        return false;
+    }
+    [owner, name].iter().all(|p| {
+        !p.is_empty()
+            && p.len() <= 100
+            && !p.contains("..")
+            && p.as_bytes()[0].is_ascii_alphanumeric()
+            && p.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    })
+}
+
+fn validate_manifest(manifest: &CatalogManifest) -> Result<(), String> {
+    if manifest.schema != CATALOG_MANIFEST_SCHEMA {
+        return Err(format!("schema {} 不受支持", manifest.schema));
+    }
+    for (label, val) in [
+        ("version", &manifest.version),
+        ("updated_at", &manifest.updated_at),
+    ] {
+        if val.trim().is_empty() || val.chars().count() > 64 || has_control_chars(val) {
+            return Err(format!("{} 字段无效", label));
+        }
+    }
+    if manifest.models.is_empty() || manifest.models.len() > CATALOG_MAX_MODELS {
+        return Err(format!("模型条目数须在 1..={} 之间", CATALOG_MAX_MODELS));
+    }
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    for (idx, m) in manifest.models.iter().enumerate() {
+        let who = if m.id.is_empty() {
+            format!("models[{}]", idx)
+        } else {
+            format!("models[{}] ({})", idx, m.id)
+        };
+        if !valid_model_id(&m.id) {
+            return Err(format!("{}: id 非法", who));
+        }
+        if !seen.insert(m.id.as_str()) {
+            return Err(format!("{}: id 重复", who));
+        }
+        if m.name.trim().is_empty()
+            || m.name.chars().count() > 200
+            || has_control_chars(&m.name)
+            || has_html_meta(&m.name)
+        {
+            return Err(format!("{}: name 字段无效", who));
+        }
+        if !CATALOG_CATEGORIES.contains(&m.category.as_str()) {
+            return Err(format!("{}: category 不受支持", who));
+        }
+        if !safe_filename(&m.filename) {
+            return Err(format!("{}: filename 非法", who));
+        }
+        if m.alt_filenames.len() > 20 {
+            return Err(format!("{}: alt_filenames 过多", who));
+        }
+        for alt in &m.alt_filenames {
+            if !safe_filename(alt) {
+                return Err(format!("{}: alt_filenames 非法", who));
+            }
+        }
+        if !m.size_gb.is_finite() || !(0.0..=1000.0).contains(&m.size_gb) {
+            return Err(format!("{}: size_gb 非法", who));
+        }
+        for (label, val) in [
+            ("group", &m.group),
+            ("precision", &m.precision),
+            ("role", &m.role),
+            ("badge", &m.badge),
+            ("desc", &m.desc),
+        ] {
+            let max = if label == "desc" { 500 } else { 64 };
+            if val.chars().count() > max || has_control_chars(val) || has_html_meta(val) {
+                return Err(format!("{}: {} 字段非法", who, label));
+            }
+        }
+        for (repo_label, repo, path_label, path) in [
+            ("ms_repo", &m.ms_repo, "ms_path", &m.ms_path),
+            ("hf_repo", &m.hf_repo, "hf_path", &m.hf_path),
+        ] {
+            if repo.is_some() != path.is_some() {
+                return Err(format!("{}: {}/{} 必须成对提供", who, repo_label, path_label));
+            }
+            if let Some(r) = repo {
+                if !repo_slug(r) {
+                    return Err(format!("{}: {} 非法", who, repo_label));
+                }
+            }
+            if let Some(p) = path {
+                if !safe_rel_path(p) {
+                    return Err(format!("{}: {} 非法", who, path_label));
+                }
+            }
+        }
+        let extras = match m.extra.as_object() {
+            Some(obj) => obj,
+            None => return Err(format!("{}: 扩展字段格式非法", who)),
+        };
+        if extras.len() > 16 {
+            return Err(format!("{}: 扩展字段过多", who));
+        }
+        for (k, v) in extras {
+            // 只允许已知的目录扩展字段，防止清单注入运行时字段（installed/path/label 等）。
+            let ok = match k.as_str() {
+                "is_unpruned" => v.is_boolean(),
+                "scale_factor" => v
+                    .as_u64()
+                    .map(|n| (1..=16).contains(&n))
+                    .unwrap_or(false),
+                "variant" | "upscaler_family" => match v.as_str() {
+                    Some(s) => {
+                        !s.is_empty()
+                            && s.len() <= 64
+                            && s.bytes().all(|b| {
+                                b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')
+                            })
+                    }
+                    None => false,
+                },
+                _ => false,
+            };
+            if !ok {
+                return Err(format!("{}: 不支持的扩展字段 {}", who, k));
+            }
+        }
+    }
+    for core in CATALOG_REQUIRED_CORE_IDS {
+        if !seen.contains(core) {
+            return Err(format!("缺少必需核心模型 id: {}", core));
+        }
+    }
+    Ok(())
+}
+
+fn parse_manifest_text(text: &str) -> Result<CatalogManifest, String> {
+    if text.len() > CATALOG_MAX_BYTES {
+        return Err(format!("清单超过大小上限（{} 字节）", CATALOG_MAX_BYTES));
+    }
+    let manifest: CatalogManifest =
+        serde_json::from_str(text).map_err(|e| format!("JSON 解析失败: {}", e))?;
+    validate_manifest(&manifest)?;
+    Ok(manifest)
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogRefreshResult {
+    pub updated: bool,
+    pub source: String,
+    pub status: String,
+    pub version: String,
+    pub count: usize,
+    pub error: String,
+}
+
+impl CatalogRefreshResult {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "updated": self.updated,
+            "source": self.source,
+            "status": self.status,
+            "version": self.version,
+            "count": self.count,
+            "error": self.error,
+        })
+    }
+}
+
+fn clip_error(mut error: String) -> String {
+    if error.chars().count() > 500 {
+        error = error.chars().take(497).collect::<String>() + "...";
+    }
+    error
+}
+
+fn set_catalog_status(status: &str, clear_error: bool) {
+    with_store_write(|store| {
+        store.meta.status = status.to_string();
+        if clear_error {
+            store.meta.error.clear();
+        }
+        // 状态/错误变化同样影响 /api/status.models.catalog_meta，需让扫描摘要缓存失效。
+        CATALOG_GENERATION.fetch_add(1, Ordering::SeqCst);
+    });
+}
+
+async fn fetch_one_manifest(client: &reqwest::Client, url: &str) -> Result<CatalogManifest, String> {
+    let mut resp = client.get(url).send().await.map_err(|e| {
+        if e.is_timeout() {
+            "请求超时".to_string()
+        } else if e.is_connect() {
+            "连接失败".to_string()
+        } else {
+            format!("请求失败: {}", e)
+        }
+    })?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status().as_u16()));
+    }
+    if let Some(len) = resp.content_length() {
+        if len > CATALOG_MAX_BYTES as u64 {
+            return Err(format!("响应超过 {} 字节上限", CATALOG_MAX_BYTES));
+        }
+    }
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
+        if e.is_timeout() {
+            "读取响应超时".to_string()
+        } else {
+            format!("读取响应失败: {}", e)
+        }
+    })? {
+        if body.len().saturating_add(chunk.len()) > CATALOG_MAX_BYTES {
+            return Err(format!("响应超过 {} 字节上限", CATALOG_MAX_BYTES));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8(body).map_err(|_| "响应不是有效 UTF-8".to_string())?;
+    parse_manifest_text(&text).map_err(|e| format!("清单校验失败: {}", e))
+}
+
+async fn fetch_manifest_from_candidates(
+    candidates: &[(&str, &str)],
+    timeout: Duration,
+    connect_timeout: Duration,
+) -> Result<(CatalogManifest, String), String> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(connect_timeout)
+        .timeout(timeout)
+        .user_agent(format!("TelaStudio/{}", crate::build_version::BUILD_VERSION))
+        .build()
+        .map_err(|e| format!("HTTP 客户端初始化失败: {}", e))?;
+    let mut errors: Vec<String> = Vec::new();
+    for (source, url) in candidates {
+        match fetch_one_manifest(&client, url).await {
+            Ok(manifest) => return Ok((manifest, (*source).to_string())),
+            Err(err) => errors.push(format!("{}: {}", source, err)),
+        }
+    }
+    Err(errors.join("；"))
+}
+
+fn apply_online_manifest(manifest: CatalogManifest, source: &str) -> CatalogRefreshResult {
+    let version = manifest.version.clone();
+    let updated_at = manifest.updated_at.clone();
+    let count = manifest.models.len();
+    with_store_write(|store| {
+        store.entries = Arc::new(manifest.models);
+        store.meta = CatalogMeta {
+            source: source.to_string(),
+            status: "online".to_string(),
+            version: version.clone(),
+            updated_at,
+            fetched_at: now_iso(),
+            error: String::new(),
+        };
+        // 代次在写锁内递增，与 entries/meta 替换构成同一临界区，供 catalog_snapshot 原子配对。
+        CATALOG_GENERATION.fetch_add(1, Ordering::SeqCst);
+    });
+    CatalogRefreshResult {
+        updated: true,
+        source: source.to_string(),
+        status: "online".to_string(),
+        version,
+        count,
+        error: String::new(),
+    }
+}
+
+fn record_refresh_failure(error: String) -> CatalogRefreshResult {
+    let error = clip_error(error);
+    let (source, status, version, count) = with_store_write(|store| {
+        store.meta.error = error.clone();
+        store.meta.fetched_at = now_iso();
+        store.meta.status = if store.meta.source == "embedded" {
+            "fallback".to_string()
+        } else {
+            "online".to_string()
+        };
+        // 失败时保留条目但更新 status/error，递增代次避免并发旧扫描回填带 refreshing 的摘要。
+        CATALOG_GENERATION.fetch_add(1, Ordering::SeqCst);
+        (
+            store.meta.source.clone(),
+            store.meta.status.clone(),
+            store.meta.version.clone(),
+            store.entries.len(),
+        )
+    });
+    CatalogRefreshResult {
+        updated: false,
+        source,
+        status,
+        version,
+        count,
+        error,
+    }
+}
+
+/// 在线拉取模型清单：GitHub 优先，失败/超时/清单无效时自动切换到 CNB 托底。
+/// 两者都失败时保留当前清单（启动阶段为内嵌兜底），并记录失败原因供界面展示。
+pub async fn refresh_catalog_online() -> CatalogRefreshResult {
+    let lock = CATALOG_REFRESH_LOCK.get_or_init(|| tokio::sync::Mutex::new(()));
+    let _guard = lock.lock().await;
+    set_catalog_status("refreshing", true);
+    let candidates = [("github", CATALOG_GITHUB_URL), ("cnb", CATALOG_CNB_URL)];
+    match fetch_manifest_from_candidates(&candidates, CATALOG_FETCH_TIMEOUT, CATALOG_CONNECT_TIMEOUT)
+        .await
+    {
+        Ok((manifest, source)) => apply_online_manifest(manifest, &source),
+        Err(err) => record_refresh_failure(err),
+    }
+}
+
+/// 供启动任务与手动刷新路由调用：刷新后失效模型扫描缓存并广播事件通知前端重载状态。
+pub async fn refresh_catalog_for_state(
+    state: &crate::app_state::AppState,
+) -> CatalogRefreshResult {
+    let result = refresh_catalog_online().await;
+    // 无论成功/失败都失效摘要缓存：catalog_meta 状态与错误信息也属于 /api/status.models。
+    state.invalidate_models_scan();
+    state.events.broadcast(crate::events::LogEvent {
+        model_catalog_updated: true,
+        ..Default::default()
+    });
+    result
 }
 
 /// 组合下载模型 ID（等价 build_bundle_model_ids，:1412-1501）。
@@ -603,10 +1114,11 @@ mod tests {
     fn catalog_has_40_entries() {
         // v0.5.0 迁移：新增 4 条未剪枝 DiT 识别条目（40 → 44），均为仅本地识别、无下载源。
         // v0.5.2 迁移：新增 TAEH3 实时预览解码器条目（44 → 45）。
-        assert_eq!(catalog().len(), 45);
+        let cat = catalog();
+        assert_eq!(cat.len(), 45);
         assert!(by_id("taeh3_preview_int8").is_some());
         assert_eq!(by_id("taeh3_preview_int8").unwrap().category, "vae_approx");
-        let unpruned: Vec<&str> = catalog()
+        let unpruned: Vec<&str> = cat
             .iter()
             .filter(|e| e.extra.get("is_unpruned").and_then(|v| v.as_bool()) == Some(true))
             .map(|e| e.id.as_str())
@@ -670,6 +1182,254 @@ mod tests {
         assert_eq!(h["is_unpruned_adaln"], json!(true), "未剪枝头须识别");
         assert_eq!(h["precision"], json!("bf16"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    fn sample_manifest_json() -> String {
+        let cat = catalog();
+        let models: Vec<Value> = cat
+            .iter()
+            .map(|m| serde_json::to_value(m).unwrap())
+            .collect();
+        json!({
+            "schema": 1,
+            "version": "2027-01-02",
+            "updated_at": "2027-01-02T10:00:00+08:00",
+            "models": models,
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn parse_manifest_accepts_embedded_catalog_shape() {
+        let text = sample_manifest_json();
+        let manifest = parse_manifest_text(&text).expect("合法清单必须通过校验");
+        assert_eq!(manifest.models.len(), 45);
+        assert_eq!(manifest.version, "2027-01-02");
+    }
+
+    #[test]
+    fn parse_manifest_rejects_bad_schema_duplicates_and_unsafe_paths() {
+        let base: Value = serde_json::from_str(&sample_manifest_json()).unwrap();
+        let mut bad_schema = base.clone();
+        bad_schema["schema"] = json!(2);
+        assert!(parse_manifest_text(&bad_schema.to_string()).is_err());
+
+        let mut unknown_top = base.clone();
+        unknown_top["extra_top"] = json!(true);
+        assert!(parse_manifest_text(&unknown_top.to_string()).is_err());
+
+        let mut dup = base.clone();
+        let first = dup["models"][0].clone();
+        dup["models"].as_array_mut().unwrap().push(first);
+        assert!(parse_manifest_text(&dup.to_string()).is_err());
+
+        let mut bad_filename = base.clone();
+        bad_filename["models"][0]["filename"] = json!("../evil.safetensors");
+        assert!(parse_manifest_text(&bad_filename.to_string()).is_err());
+
+        let mut bad_path = base.clone();
+        bad_path["models"][0]["hf_path"] = json!("text_encoders/../../evil.safetensors");
+        assert!(parse_manifest_text(&bad_path.to_string()).is_err());
+
+        let mut bad_pair = base.clone();
+        bad_pair["models"][0]["ms_repo"] = json!("owner/repo");
+        assert!(parse_manifest_text(&bad_pair.to_string()).is_err());
+
+        let mut missing_core = base.clone();
+        missing_core["models"] = json!(missing_core["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["id"] != "video_vae_int8")
+            .cloned()
+            .collect::<Vec<_>>());
+        assert!(parse_manifest_text(&missing_core.to_string()).is_err());
+
+        let mut bad_extra = base.clone();
+        bad_extra["models"][0]["nested"] = json!({"bad": true});
+        assert!(parse_manifest_text(&bad_extra.to_string()).is_err());
+
+        let mut injected_installed = base.clone();
+        injected_installed["models"][0]["installed"] = json!(true);
+        assert!(parse_manifest_text(&injected_installed.to_string()).is_err());
+
+        let mut injected_path = base.clone();
+        injected_path["models"][0]["path"] = json!("C:/Windows/System32/evil.safetensors");
+        assert!(parse_manifest_text(&injected_path.to_string()).is_err());
+
+        let mut html_name = base.clone();
+        html_name["models"][0]["name"] = json!("<img src=x onerror=alert(1)>");
+        assert!(parse_manifest_text(&html_name.to_string()).is_err());
+    }
+
+    #[test]
+    fn online_manifest_applies_and_updates_meta_with_generation() {
+        let text = sample_manifest_json();
+        let manifest = parse_manifest_text(&text).unwrap();
+        // 持有写锁完成替换与断言，避免并行单测读到中间态。
+        let mut guard = catalog_store().write().unwrap();
+        let saved_store = guard.clone();
+        let saved_gen = CATALOG_GENERATION.load(Ordering::SeqCst);
+        let mut manifest = manifest;
+        manifest.version = "test-version".to_string();
+        guard.entries = Arc::new(manifest.models);
+        guard.meta = CatalogMeta {
+            source: "github".to_string(),
+            status: "online".to_string(),
+            version: "test-version".to_string(),
+            updated_at: "2027-01-02T10:00:00+08:00".to_string(),
+            fetched_at: now_iso(),
+            error: String::new(),
+        };
+        CATALOG_GENERATION.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(catalog_generation(), saved_gen + 1);
+        let meta = catalog_meta_from_store(&guard);
+        assert_eq!(meta["source"], "github");
+        assert_eq!(meta["status"], "online");
+        assert_eq!(meta["version"], "test-version");
+        assert_eq!(meta["count"], 45);
+        assert_eq!(meta["github_url"], CATALOG_GITHUB_URL);
+        assert_eq!(meta["cnb_url"], CATALOG_CNB_URL);
+        assert!(guard.entries.iter().any(|m| m.id == "qwen3vl_int4"));
+        *guard = saved_store;
+        CATALOG_GENERATION.store(saved_gen, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn catalog_snapshot_pairs_entries_meta_and_generation() {
+        let (entries, gen, meta) = catalog_snapshot();
+        assert_eq!(entries.len(), 45);
+        assert_eq!(meta["count"].as_u64(), Some(entries.len() as u64));
+        assert_eq!(gen, catalog_generation());
+        assert!(entries.iter().any(|m| m.id == "qwen3vl_int4"));
+    }
+
+    fn sample_manifest_with_version(version: &str) -> String {
+        let mut v: Value = serde_json::from_str(&sample_manifest_json()).unwrap();
+        v["version"] = json!(version);
+        v.to_string()
+    }
+
+    async fn spawn_manifest_server(
+        status: &'static str,
+        body: String,
+        delay_ms: u64,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = match listener.accept().await {
+                    Ok(v) => v,
+                    Err(_) => break,
+                };
+                let body = body.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = [0u8; 2048];
+                    let _ = stream.read(&mut buf).await;
+                    if delay_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    }
+                    let head = format!(
+                        "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        status,
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.write_all(body.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                });
+            }
+        });
+        (format!("http://{}", addr), handle)
+    }
+
+    #[tokio::test]
+    async fn online_fetch_prefers_github_when_both_available() {
+        let (gh_url, gh_h) =
+            spawn_manifest_server("200 OK", sample_manifest_with_version("gh-v"), 0).await;
+        let (cnb_url, cnb_h) =
+            spawn_manifest_server("200 OK", sample_manifest_with_version("cnb-v"), 0).await;
+        let candidates = [("github", gh_url.as_str()), ("cnb", cnb_url.as_str())];
+        let (manifest, source) = fetch_manifest_from_candidates(
+            &candidates,
+            Duration::from_secs(2),
+            Duration::from_secs(1),
+        )
+        .await
+        .expect("GitHub 可用时不应失败");
+        assert_eq!(source, "github");
+        assert_eq!(manifest.version, "gh-v");
+        gh_h.abort();
+        cnb_h.abort();
+    }
+
+    #[tokio::test]
+    async fn online_fetch_falls_back_to_cnb_on_http_invalid_schema_and_timeout() {
+        let (cnb_url, cnb_h) =
+            spawn_manifest_server("200 OK", sample_manifest_with_version("cnb-ok"), 0).await;
+        let (err_url, err_h) =
+            spawn_manifest_server("500 Internal Server Error", "boom".to_string(), 0).await;
+        let (json_url, json_h) =
+            spawn_manifest_server("200 OK", "not-json".to_string(), 0).await;
+        let (schema_url, schema_h) = spawn_manifest_server(
+            "200 OK",
+            sample_manifest_with_version("gh-bad").replace("\"schema\":1", "\"schema\":2"),
+            0,
+        )
+        .await;
+        let (slow_url, slow_h) =
+            spawn_manifest_server("200 OK", sample_manifest_with_version("gh-slow"), 600).await;
+        let cnb = cnb_url.as_str();
+        // 依次验证：HTTP 非 2xx、无效 JSON、schema 不符、慢速超时都切换到 CNB。
+        for gh in [err_url.as_str(), json_url.as_str(), schema_url.as_str()] {
+            let candidates = [("github", gh), ("cnb", cnb)];
+            let (manifest, source) = fetch_manifest_from_candidates(
+                &candidates,
+                Duration::from_millis(1500),
+                Duration::from_millis(800),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("CNB 托底失败 ({gh}): {e}"));
+            assert_eq!(source, "cnb");
+            assert_eq!(manifest.version, "cnb-ok");
+        }
+        let candidates = [("github", slow_url.as_str()), ("cnb", cnb)];
+        let (manifest, source) = fetch_manifest_from_candidates(
+            &candidates,
+            Duration::from_millis(150),
+            Duration::from_millis(100),
+        )
+        .await
+        .expect("GitHub 超时应切换到 CNB");
+        assert_eq!(source, "cnb");
+        assert_eq!(manifest.version, "cnb-ok");
+        err_h.abort();
+        json_h.abort();
+        schema_h.abort();
+        slow_h.abort();
+        cnb_h.abort();
+    }
+
+    #[tokio::test]
+    async fn online_fetch_reports_both_sources_when_all_fail() {
+        let (gh_url, gh_h) =
+            spawn_manifest_server("502 Bad Gateway", "bad".to_string(), 0).await;
+        let (cnb_url, cnb_h) =
+            spawn_manifest_server("503 Service Unavailable", "bad".to_string(), 0).await;
+        let candidates = [("github", gh_url.as_str()), ("cnb", cnb_url.as_str())];
+        let err = fetch_manifest_from_candidates(
+            &candidates,
+            Duration::from_secs(2),
+            Duration::from_secs(1),
+        )
+        .await
+        .expect_err("两个源都失败时必须返回错误");
+        assert!(err.contains("github: HTTP 502"), "err={err}");
+        assert!(err.contains("cnb: HTTP 503"), "err={err}");
+        gh_h.abort();
+        cnb_h.abort();
     }
 
     #[test]

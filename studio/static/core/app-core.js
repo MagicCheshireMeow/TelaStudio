@@ -288,7 +288,7 @@ function openModal(id) {
   if (active && active !== document.body && !active.closest?.('.mask') && !modal.contains(active)) {
     _modalReturnFocus = active;
   }
-  // 渲染失败不能阻断开窗：模型管家内的任一子模块异常都只降级为控制台日志。
+  // 渲染失败不能阻断开窗：模型库内的任一子模块异常都只降级为控制台日志。
   if (id === 'modelsModal') {
     try { renderModelManager(); } catch (err) { console.error('renderModelManager failed:', err); }
   }
@@ -1917,11 +1917,11 @@ function updateImgEngineBadge() {
     } else if (hasAny) {
       el.style.color = 'var(--amber)';
       el.innerHTML = isAuto
-        ? '本机未检测到原生 H3-Image，已自动向下降级为视频底座单帧模式。<a href="javascript:void(0)" style="color:var(--blue);text-decoration:underline;margin-left:6px;" onclick="openModelsHighlight(\'image\')">去模型管家下载 H3-Image</a>'
+        ? '本机未检测到原生 H3-Image，已自动向下降级为视频底座单帧模式。<a href="javascript:void(0)" style="color:var(--blue);text-decoration:underline;margin-left:6px;" onclick="openModelsHighlight(\'image\')">去模型库下载 H3-Image</a>'
         : '当前已手动指定视频底座出单帧；如需 6 步 16MP 原生体验，请将主模型切回「自动（默认优先 H3-Image）」。';
     } else {
       el.style.color = 'var(--red)';
-      el.innerHTML = '尚未安装生图底座，请打开「模型管家」勾选 16MP 超清生图（原生 H3-Image）。<a href="javascript:void(0)" style="color:var(--blue);text-decoration:underline;margin-left:6px;" onclick="openModelsHighlight(\'image\')">打开模型管家</a>';
+      el.innerHTML = '尚未安装生图底座，请打开「模型库」勾选 16MP 超清生图（原生 H3-Image）。<a href="javascript:void(0)" style="color:var(--blue);text-decoration:underline;margin-left:6px;" onclick="openModelsHighlight(\'image\')">打开模型库</a>';
     }
   });
 }
@@ -3402,7 +3402,7 @@ function _refreshChainedUpscaleUi(kind) {
       ? ''
       : (hit
         ? `已绑定本地权重：<span class="mono" data-i18n-skip>${esc(hit.filename)} (${esc(String(hit.size_gb ?? '?'))}G · ${esc(String(hit.precision || '').toUpperCase())})</span>`
-        : '未检测到本地权重，请点击「模型管家」下载（Tela 仅支持 .safetensors，不支持 .pth）');
+        : '未检测到本地权重，请点击「模型库」下载（Tela 仅支持 .safetensors，不支持 .pth）');
     const proBindEl = cfgMap.luBindHint ? document.getElementById(cfgMap.luBindHint) : null;
     if (proBindEl) {
       proBindEl.innerHTML = bindHtml;
@@ -7865,6 +7865,14 @@ function startTaskWatch(resume = false) {
       if (msg.gallery_thumbs_updated === true) {
         refreshGallerySafe().catch(() => {});
       }
+      // 启动/手动在线拉取模型清单完成后刷新状态与模型库弹窗。
+      if (msg.model_catalog_updated === true) {
+        loadStatus().then(() => {
+          if (document.getElementById('modelsModal')?.classList.contains('open')) {
+            try { renderModelManager(); } catch {}
+          }
+        }).catch(() => {});
+      }
       // Q5: refresh detection status after environment fixes complete.
       if (msg.env_changed === true) {
         loadStatus().catch(() => {});
@@ -9981,6 +9989,82 @@ function _setHtmlCached(el, sig, html) {
   el.__telaHtmlSig = sig;
   el.innerHTML = html || '';
 }
+function renderModelCatalogMeta(m) {
+  const bar = document.getElementById('mgrCatalogBar');
+  const el = document.getElementById('mgrCatalogStatus');
+  if (!el) return;
+  const cm = m?.catalog_meta;
+  if (!cm) {
+    if (bar) bar.classList.add('hidden');
+    return;
+  }
+  if (bar) bar.classList.remove('hidden');
+  const status = String(cm.status || '');
+  const source = String(cm.source || 'embedded');
+  const count = Number(cm.count || (m?.catalog || []).length || 0);
+  const ver = cm.version ? ` · v${cm.version}` : '';
+  let line;
+  if (status === 'pending' || status === 'refreshing') {
+    line = I18n.t('model_catalog.loading');
+  } else if ((source === 'github' || source === 'cnb') && status === 'online') {
+    const src = source === 'github' ? 'GitHub' : 'CNB';
+    line = I18n.t('model_catalog.current') + `${src}${ver} · ${count}${I18n.t('model_catalog.count_suffix')}`;
+    if (cm.error) line += ` · ${I18n.t('model_catalog.stale_error')}`;
+  } else {
+    line = I18n.t('model_catalog.embedded_fallback');
+  }
+  el.textContent = line;
+  el.title = cm.error ? String(cm.error) : '';
+}
+
+let _modelCatalogRefreshing = false;
+async function refreshModelCatalog() {
+  if (_modelCatalogRefreshing) return;
+  _modelCatalogRefreshing = true;
+  const btn = document.getElementById('mgrCatalogRefreshBtn');
+  if (btn) { btn.disabled = true; btn.textContent = I18n.t('model_catalog.refreshing'); }
+  try {
+    const res = await apiJson('/api/model-catalog/refresh', { method: 'POST', body: JSON.stringify({}) });
+    await loadStatus();
+    if (document.getElementById('modelsModal')?.classList.contains('open')) renderModelManager();
+    if (res?.updated) {
+      const cat = res.catalog || {};
+      const src = cat.source === 'cnb' ? 'CNB' : 'GitHub';
+      const ver = cat.version ? ` · v${cat.version}` : '';
+      const cnt = `${Number(cat.count || 0)}${I18n.t('model_catalog.count_suffix')}`;
+      toast(I18n.t('model_catalog.updated') + `${src}${ver} · ${cnt}`);
+    } else {
+      toast(I18n.t('model_catalog.refresh_failed') + String(res?.error || ''));
+    }
+  } catch (e) {
+    toast(I18n.t('model_catalog.refresh_failed') + String(e?.message || e));
+  } finally {
+    _modelCatalogRefreshing = false;
+    const b = document.getElementById('mgrCatalogRefreshBtn');
+    if (b) { b.disabled = false; b.textContent = I18n.t('model_catalog.refresh'); }
+  }
+}
+
+let _modelCatalogWatchStarted = false;
+async function watchModelCatalogRefresh() {
+  if (_modelCatalogWatchStarted) return;
+  const initial = appStatus?.models?.catalog_meta?.status;
+  if (initial !== 'pending' && initial !== 'refreshing') return;
+  _modelCatalogWatchStarted = true;
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    let res;
+    try { res = await apiJson('/api/model-catalog/status'); } catch { continue; }
+    const st = res?.catalog?.status || '';
+    if (st === 'pending' || st === 'refreshing') continue;
+    try { await loadStatus(); } catch {}
+    if (document.getElementById('modelsModal')?.classList.contains('open')) {
+      try { renderModelManager(); } catch {}
+    }
+    return;
+  }
+}
+
 function renderModelManager() {
   const $ = (id) => document.getElementById(id);
   const doc = appStatus?.env?.doctor || {};
@@ -9997,6 +10081,8 @@ function renderModelManager() {
   // v0.5.0 / REQ-11：CUDA kernel-image 自检失败（缺省 true，仅 ===false 触发，旧 fixture 零回归）。
   const kernelImageBad = doc.kernel_image_ok === false;
   const kernelImageErr = doc.kernel_image_error || '';
+
+  renderModelCatalogMeta(m);
 
   // Multi-GPU selector row (visible when multiple GPUs are present or CUDA_VISIBLE_DEVICES is set)
   const gpuRow = document.getElementById('mgrGpuRow');
@@ -10833,7 +10919,7 @@ function fillSettingsModal() {
   syncThemeControls();
   const c = appStatus?.config || {};
   const env = appStatus?.env || {};
-  // Model directory/source/extra-dir fields now live in 模型管家; keep stale-callers safe.
+  // Model directory/source/extra-dir fields now live in 模型库; keep stale-callers safe.
   const modelsDirEl = document.getElementById('cfgModelsDir');
   if (modelsDirEl) modelsDirEl.value = c.models_dir || '';
   const persistEl = document.getElementById('cfgTelaModelsPersist');
@@ -11736,6 +11822,8 @@ function renderAppUpdateCard() {
   void checkEngineOnStartup();
   // Check app self-update silently on startup (non-blocking; never auto-downloads or installs).
   void checkAppUpdateOnStartup();
+  // 启动时在线模型清单拉取是异步的：首屏若仍为 pending/refreshing，轮询至完成并重载状态。
+  void watchModelCatalogRefresh();
   syncLayoutStickyOffsets();
   startHwWatch();
   // BASE-07：启动恢复工作区参数；beforeunload 立即写。

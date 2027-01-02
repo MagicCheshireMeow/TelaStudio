@@ -43,7 +43,7 @@
   "group": "core",
   "precision": "int8",
   "badge": "经典全卡",
-  "desc": "经典 27.1 GB INT8 ConvRot 编码器；v0.5.1+ 更建议用体积减半的 INT4 W4A8 或 50 系 NVFP4 AWQ，也可在模型管家本地量化减半。",
+  "desc": "经典 27.1 GB INT8 ConvRot 编码器；v0.5.1+ 更建议用体积减半的 INT4 W4A8 或 50 系 NVFP4 AWQ，也可在模型库本地量化减半。",
   "ms_repo": "Comfy-Org/MiniMax-H3",
   "ms_path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
   "hf_repo": "Comfy-Org/MiniMax-H3",

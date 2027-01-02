@@ -38,6 +38,9 @@ pub struct LogEvent {
     /// R7-05 / P-7-2：后台缩略图预取队列排空时置 true，前端据此刷新画廊。
     #[serde(default, skip_serializing_if = "is_false")]
     pub gallery_thumbs_updated: bool,
+    /// 启动/手动在线拉取模型清单完成后置 true，前端据此重载状态与模型库。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub model_catalog_updated: bool,
 }
 
 fn is_false(v: &bool) -> bool {

@@ -153,7 +153,7 @@ impl AppError {
     /// 无 tela.exe：缺什么 + 装到哪 + 重试。
     pub fn engine_not_found<S: Into<String>>(what: S) -> Self {
         AppError::EngineNotFound(format!(
-            "缺少 Tela 引擎（{}）。怎么补：将 tela.exe 放到 exe 同级 tela/bin/ 目录，或在『模型管家』中配置引擎路径。安装完成请重试当前操作。",
+            "缺少 Tela 引擎（{}）。怎么补：将 tela.exe 放到 exe 同级 tela/bin/ 目录，或在『模型库』中配置引擎路径。安装完成请重试当前操作。",
             what.into()
         ))
     }
@@ -161,7 +161,7 @@ impl AppError {
     /// 无 FFmpeg：缺什么 + 修复入口/下载地址 + 重试。
     pub fn ffmpeg_missing<S: Into<String>>(what: S) -> Self {
         AppError::FfmpegMissing(format!(
-            "缺少完整 FFmpeg（{}）。怎么补：点击『模型管家 → 修复环境 → 更新 FFmpeg』自动下载安装，或访问 https://www.gyan.dev/ffmpeg/builds/ 下载完整版放入 ffmpeg/。安装完成请重试当前操作。",
+            "缺少完整 FFmpeg（{}）。怎么补：点击『模型库 → 修复环境 → 更新 FFmpeg』自动下载安装，或访问 https://www.gyan.dev/ffmpeg/builds/ 下载完整版放入 ffmpeg/。安装完成请重试当前操作。",
             what.into()
         ))
     }
