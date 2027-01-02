@@ -332,6 +332,8 @@ pub fn parse_cli_caps_from_help(help_txt: &str) -> Value {
         "text_w4a16": low.contains("w4a16"),
         "preview_taeh3": low.contains(":fps=") || low.contains("taeh3"),
         "quantize_v2_mixed": quantize_v2_mixed,
+        // 旧版兼容位（原 GUI hardware_doctor.py CLI 实测）：--sampler 列表出现 res_2s。
+        "res_2s": low.contains("res_2s"),
         // v0.5.23：Spectral Tracing 粗到细 DCT 扩散（render --help 命中 --spectral）
         "spectral": low.contains("--spectral"),
         // v0.5.24+ / tela v0.5.24+：speed 频谱模式、LiteCa 步缓存、NVENC 编码
@@ -346,8 +348,10 @@ pub fn parse_cli_caps_from_help(help_txt: &str) -> Value {
         // tela v0.6.0+: hidden flags (not printed by render --help today; kept for future-proof probing)
         "residency": low.contains("--residency <"),
         "one_shot": low.contains("--one-shot"),
-        // tela main after v0.6.2 (#616): --lora :sigma=<lo>..<hi> / :blocks=<spec> gating
+        // tela v0.6.3 (#616): --lora :sigma=<lo>..<hi> / :blocks=<spec> gating
         "lora_gating": low.contains("sigma=<lo>..<hi>") && low.contains("blocks=<spec>"),
+        // tela v0.6.4: 第 11 个采样器 unipc（render --help 的 --sampler 列表尾部 `|unipc`）
+        "unipc_sampler": low.contains("dpmpp_3m_sde|unipc"),
     })
 }
 
@@ -412,9 +416,19 @@ mod tests {
         assert_eq!(caps5["lora_gating"], false, "v0.6.2 help omits :sigma=/:blocks=");
         let help_main_gate = "--lora none|file[:s[:fold|branch|ref]][:sigma=<lo>..<hi>][:blocks=<spec>]";
         let caps6 = parse_cli_caps_from_help(help_main_gate);
-        assert_eq!(caps6["lora_gating"], true, "main #616 help advertises LoRA gating");
+        assert_eq!(caps6["lora_gating"], true, "v0.6.3+ help advertises LoRA gating");
         let caps7 = parse_cli_caps_from_help("--lora none|file[:s[:fold|branch|ref]]");
         assert_eq!(caps7["lora_gating"], false, "old help without sigma/blocks must not enable gating");
+        // v0.6.4: --sampler 列表新增 unipc（第 11 个采样器）；旧 help 不得误判。
+        assert_eq!(caps6["unipc_sampler"], false, "v0.6.2 help has no unipc");
+        let old_sampler = "--sampler <lcm|euler|piflow|res_multistep|res_2s|er_sde|euler_ancestral|dpmpp_2m|dpmpp_2m_sde|dpmpp_3m_sde>";
+        assert_eq!(parse_cli_caps_from_help(old_sampler)["unipc_sampler"], false, "10-sampler help must not enable unipc");
+        assert_eq!(parse_cli_caps_from_help(old_sampler)["res_2s"], true, "10-sampler help advertises res_2s");
+        assert_eq!(parse_cli_caps_from_help("--sampler <lcm|euler|piflow> [--steps <n>]")["res_2s"], false, "旧 help 未出现 res_2s 不得误判");
+        let new_sampler = "--sampler <lcm|euler|piflow|res_multistep|res_2s|er_sde|euler_ancestral|dpmpp_2m|dpmpp_2m_sde|dpmpp_3m_sde|unipc> [--steps <n>]";
+        assert_eq!(parse_cli_caps_from_help(new_sampler)["unipc_sampler"], true, "v0.6.4 help advertises unipc");
+        // 仅出现裸词 unipc（如帮助文本其它处提及）不算命中，必须命中完整列表尾部。
+        assert_eq!(parse_cli_caps_from_help("unipc sampler notes")["unipc_sampler"], false);
     }
 
     #[test]

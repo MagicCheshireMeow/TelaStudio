@@ -485,9 +485,12 @@ pub struct TelaCaps {
     pub residency: bool,
     #[serde(default)]
     pub one_shot: bool,
-    // tela main after v0.6.2 (#616): --lora :sigma=/ :blocks= gating (CLI help only; unreleased)
+    // tela v0.6.3 (#616): --lora :sigma=/ :blocks= gating（正式发布；CLI help 实测 + semver ≥0.6.3 兜底）
     #[serde(default)]
     pub lora_gating: bool,
+    // tela v0.6.4: 第 11 个采样器 unipc（CLI help 实测 + semver ≥0.6.4 兜底）
+    #[serde(default)]
+    pub unipc_sampler: bool,
     #[serde(default)]
     pub tela_version: String,
 }
@@ -513,6 +516,7 @@ impl Default for TelaCaps {
             residency: false,
             one_shot: false,
             lora_gating: false,
+            unipc_sampler: false,
             tela_version: String::new(),
         }
     }
@@ -662,6 +666,15 @@ fn caps_from_version_and_cli(tela_version: &str, cli: &Value) -> Value {
     // v0.6.1 / tela v0.6.0+：--residency / --one-shot（render --help 不打印，仅 semver 兜底 + CLI 实测）
     let ver_060 = version_at_least(tela_version, (0, 6, 0))
         || (is_dev && version_at_least(tela_version, (0, 5, 26)));
+    // 旧版兼容位（对齐原 GUI hardware_doctor.py `_compat_caps`；前端版本闸门读取）
+    let ver_0519 = version_at_least(tela_version, (0, 5, 19))
+        || (is_dev && version_at_least(tela_version, (0, 5, 18)));
+    // v0.6.3 / tela v0.6.3 (#616)：LoRA :sigma=/:blocks= 门控正式发布（dev 构建 >=0.6.2 兜底）
+    let ver_063 = version_at_least(tela_version, (0, 6, 3))
+        || (is_dev && version_at_least(tela_version, (0, 6, 2)));
+    // v0.6.4 / tela v0.6.4：unipc 采样器（dev 构建 >=0.6.3 兜底）
+    let ver_064 = version_at_least(tela_version, (0, 6, 4))
+        || (is_dev && version_at_least(tela_version, (0, 6, 3)));
     let cap = |key: &str| -> bool {
         cli.get(key).and_then(|v| v.as_bool()).unwrap_or(false) || ver_0521
     };
@@ -675,6 +688,13 @@ fn caps_from_version_and_cli(tela_version: &str, cli: &Value) -> Value {
         cli.get(key).and_then(|v| v.as_bool()).unwrap_or(false) || ver_0524
     };
     json!({
+        // 旧版兼容位（对齐原 GUI hardware_doctor.py `_compat_caps`；前端采样器/VAE/RefCache/注意力版本闸门读取）
+        "ref_cache": version_at_least(tela_version, (0, 4, 9)),
+        "attn_fp4": version_at_least(tela_version, (0, 4, 11)),
+        "vae_bf16": version_at_least(tela_version, (0, 4, 16)),
+        "res_multistep": version_at_least(tela_version, (0, 5, 3)),
+        "multistep_samplers": version_at_least(tela_version, (0, 5, 5)),
+        "res_2s": cli.get("res_2s").and_then(|v| v.as_bool()).unwrap_or(false) || ver_0519,
         // 既有 3 键（零回归，旧前端继续读取）
         "needs_upgrade": false,
         "text_nvfp4_ampere": version_at_least(tela_version, (0, 5, 11)),
@@ -705,8 +725,10 @@ fn caps_from_version_and_cli(tela_version: &str, cli: &Value) -> Value {
         "latent_spark_warmup": cli.get("latent_spark_warmup").and_then(|v| v.as_bool()).unwrap_or(false),
         "residency": cli.get("residency").and_then(|v| v.as_bool()).unwrap_or(false) || ver_060,
         "one_shot": cli.get("one_shot").and_then(|v| v.as_bool()).unwrap_or(false) || ver_060,
-        // tela main after v0.6.2 (#616): only CLI help detection (no semver fallback until released).
-        "lora_gating": cli.get("lora_gating").and_then(|v| v.as_bool()).unwrap_or(false),
+        // tela v0.6.3 (#616): LoRA :sigma=/:blocks= 门控正式发布；CLI 实测优先 + semver 兜底。
+        "lora_gating": cli.get("lora_gating").and_then(|v| v.as_bool()).unwrap_or(false) || ver_063,
+        // tela v0.6.4: unipc 采样器；CLI 实测优先 + semver 兜底。
+        "unipc_sampler": cli.get("unipc_sampler").and_then(|v| v.as_bool()).unwrap_or(false) || ver_064,
     })
 }
 
@@ -1968,8 +1990,14 @@ mod tests {
         // kernel_image_ok 缺省必须为 true（旧 doctor / 无 tela 不误报）。
         assert_eq!(status["env"]["doctor"]["kernel_image_ok"], json!(true));
         assert_eq!(status["env"]["doctor"]["kernel_image_error"], json!(""));
-        // tela_caps：保留既有 3 键 + 追加 7 个 v0.5.21 能力位，键必须齐全（值由 semver/CLI 决定）。
+        // tela_caps：旧版兼容位 + 既有 3 键 + v0.5.21..v0.6.4 能力位，键必须齐全（值由 semver/CLI 决定）。
         for cap_key in [
+            "ref_cache",
+            "attn_fp4",
+            "vae_bf16",
+            "res_multistep",
+            "multistep_samplers",
+            "res_2s",
             "needs_upgrade",
             "text_nvfp4_ampere",
             "turing_sm75",
@@ -1988,6 +2016,7 @@ mod tests {
             "residency",
             "one_shot",
             "lora_gating",
+            "unipc_sampler",
         ] {
             assert!(
                 status["env"]["doctor"]["tela_caps"].get(cap_key).is_some(),
@@ -2107,10 +2136,51 @@ mod tests {
         assert_eq!(v062, v061, "tela v0.6.2 能力矩阵应与 v0.6.1 相同");
         assert_eq!(v062["residency"], json!(true));
         assert_eq!(v062["one_shot"], json!(true));
-        // tela main #616 LoRA gating：仅 CLI help 实测，不按版本号猜测。
+        // tela v0.6.3 (#616) LoRA gating：正式发布后按 semver >=0.6.3（dev >=0.6.2）兜底；0.6.2 仍为 false。
         assert_eq!(v062["lora_gating"], json!(false));
+        assert_eq!(v062["unipc_sampler"], json!(false));
         let cli_gate = caps_from_version_and_cli("0.6.2", &json!({"lora_gating": true}));
-        assert_eq!(cli_gate["lora_gating"], json!(true));
+        assert_eq!(cli_gate["lora_gating"], json!(true), "旧版本 + CLI 实测仍优先放行");
+        let v063 = caps_from_version_and_cli("0.6.3", &json!({}));
+        assert_eq!(v063["lora_gating"], json!(true), "0.6.3 正式支持 LoRA 门控");
+        assert_eq!(v063["unipc_sampler"], json!(false), "0.6.3 尚无 unipc");
+        assert_eq!(caps_from_version_and_cli("0.6.2-dev", &json!({}))["lora_gating"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.6.1-dev", &json!({}))["lora_gating"], json!(false));
+        // tela v0.6.4：新增第 11 个采样器 unipc（semver >=0.6.4 / dev >=0.6.3 兜底 + CLI 实测优先）。
+        let v064 = caps_from_version_and_cli("0.6.4", &json!({}));
+        assert_eq!(v064["lora_gating"], json!(true));
+        assert_eq!(v064["unipc_sampler"], json!(true), "0.6.4 正式支持 unipc");
+        assert_eq!(caps_from_version_and_cli("0.6.3-dev", &json!({}))["unipc_sampler"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.6.2-dev", &json!({}))["unipc_sampler"], json!(false));
+        assert_eq!(caps_from_version_and_cli("0.6.3", &json!({"unipc_sampler": true}))["unipc_sampler"], json!(true));
+        // 数值比较而非字典序：0.6.10 视为 >=0.6.4；带 build 后缀的完整标签也能正确解析。
+        assert_eq!(caps_from_version_and_cli("0.6.10", &json!({}))["unipc_sampler"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.6.4-build-2701010000", &json!({}))["unipc_sampler"], json!(true));
+        // 未来版本向前兼容；0.7.0 / 0.10.0 都不能被字典序或简化解析误判。
+        assert_eq!(caps_from_version_and_cli("0.7.0", &json!({}))["unipc_sampler"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.10.0", &json!({}))["unipc_sampler"], json!(true));
+    }
+
+    #[test]
+    fn tela_caps_legacy_gating_keys_match_compat_matrix() {
+        // 前端版本闸门读取的 6 个旧能力位必须由后端输出，并与原 GUI `_compat_caps` 的语义版本阈值一致。
+        let c048 = caps_from_version_and_cli("0.4.8", &json!({}));
+        for k in ["ref_cache", "attn_fp4", "vae_bf16", "res_multistep", "multistep_samplers", "res_2s"] {
+            assert_eq!(c048[k], json!(false), "0.4.8 不应具备 {}", k);
+        }
+        assert_eq!(caps_from_version_and_cli("0.4.9", &json!({}))["ref_cache"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.4.11", &json!({}))["attn_fp4"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.4.16", &json!({}))["vae_bf16"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.5.2", &json!({}))["res_multistep"], json!(false));
+        assert_eq!(caps_from_version_and_cli("0.5.3", &json!({}))["res_multistep"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.5.4", &json!({}))["multistep_samplers"], json!(false));
+        assert_eq!(caps_from_version_and_cli("0.5.5", &json!({}))["multistep_samplers"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.5.18", &json!({}))["res_2s"], json!(false));
+        assert_eq!(caps_from_version_and_cli("0.5.19", &json!({}))["res_2s"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.5.18-dev", &json!({}))["res_2s"], json!(true));
+        assert_eq!(caps_from_version_and_cli("0.5.1", &json!({"res_2s": true}))["res_2s"], json!(true), "CLI 实测优先");
+        // 版本未知时与原实现一致：放行（version_at_least 返回 true）。
+        assert_eq!(caps_from_version_and_cli("", &json!({}))["ref_cache"], json!(true));
     }
 
     #[test]

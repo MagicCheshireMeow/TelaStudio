@@ -1857,6 +1857,7 @@ function refreshCompatibilitySelects() {
     for (const opt of pvSampSel.options) {
       const v = opt.value;
       if (v === 'res_multistep') opt.disabled = caps.res_multistep === false;
+      else if (v === 'unipc') opt.disabled = caps.unipc_sampler === false;
       else if (['euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde'].includes(v)) {
         opt.disabled = caps.multistep_samplers === false;
       }
@@ -2921,14 +2922,15 @@ function enforceManualFoolproofing() {
   // 1. pvSampler: disable illegal samplers when !expertOverride (respecting tela v0.5.3/v0.5.5 gates)
   const sampSel = document.getElementById('pvSampler');
   const caps = appStatus?.env?.doctor?.tela_caps || {};
-  const nativeAllowed = ['euler', 'euler_ancestral', 'res_2s', 'res_multistep', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde'];
-  const multistepList = ['res_multistep', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde'];
+  const nativeAllowed = ['euler', 'euler_ancestral', 'res_2s', 'res_multistep', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde', 'unipc'];
+  const multistepList = ['res_multistep', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde', 'unipc'];
   if (sampSel) {
     let sampHint = '';
     for (const opt of sampSel.options) {
       const v = opt.value;
       const verBlocked = (v === 'res_multistep' && caps.res_multistep === false) ||
         (v === 'res_2s' && caps.res_2s === false) ||
+        (v === 'unipc' && caps.unipc_sampler === false) ||
         (['euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'dpmpp_3m_sde'].includes(v) && caps.multistep_samplers === false);
       let dis = verBlocked;
       if (!dis && !expertOverride && v !== 'auto') {
@@ -11383,7 +11385,7 @@ function renderUpdateModal() {
   const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   const telaExists = tc.tela_exists != null ? tc.tela_exists : (es ? es.exists : false);
   const localVer = tc.local_version || (es && es.local_version) || '';
-  const latestVer = (es && es.latest_version) || tc.best_version || localMeta.current_version || '0.6.2';
+  const latestVer = (es && es.latest_version) || tc.best_version || localMeta.current_version || '0.6.4';
   setText('updTelaLocal', telaExists ? (localVer ? 'v' + localVer : engineTr('未知')) : engineTr('未安装'));
   setText('updTelaBest', 'v' + latestVer);
   setText('updTelaMin', 'v' + (tc.min_version || '0.5.1'));

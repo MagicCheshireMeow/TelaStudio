@@ -3784,12 +3784,12 @@ pub fn compile_with_caps(
                 let sp = param_str(params, "sampler").trim().to_ascii_lowercase();
                 if !sp.is_empty()
                     && sp != "auto"
-                    && !matches!(sp.as_str(), "lcm" | "euler" | "piflow" | "res_multistep" | "dpmpp_2m")
+                    && !matches!(sp.as_str(), "lcm" | "euler" | "piflow" | "res_multistep" | "dpmpp_2m" | "unipc")
                 {
                     push_conflict(
                         &mut conflicts,
                         "spectral_invalid_sampler",
-                        format!("--spectral 仅支持单阶段采样器（lcm / euler / piflow / res_multistep / dpmpp_2m），当前 --sampler {} 不兼容。", sp),
+                        format!("--spectral 仅支持单阶段采样器（lcm / euler / piflow / res_multistep / dpmpp_2m / unipc），当前 --sampler {} 不兼容。", sp),
                     );
                 }
                 argv.push("--spectral".into());
@@ -4083,7 +4083,7 @@ fn is_lowbit_ckpt(ckpt: &str) -> bool {
     low.contains("nvfp4") || low.contains("int4") || low.contains("w4a8") || low.contains("w4a4")
 }
 
-/// 校验/规范化 `--lora` 的 `:sigma=<lo>..<hi>`（上游 main #616）：inclusive [0,1]，须 lo<=hi。
+/// 校验/规范化 `--lora` 的 `:sigma=<lo>..<hi>`（tela v0.6.3 #616）：inclusive [0,1]，须 lo<=hi。
 fn normalize_lora_sigma(raw: &str) -> Result<String, String> {
     let s = raw.trim();
     if s.is_empty() {
@@ -4113,7 +4113,7 @@ fn normalize_lora_sigma(raw: &str) -> Result<String, String> {
     Ok(format!("{}..{}", canon(lo), canon(hi)))
 }
 
-/// 校验/规范化 `--lora` 的 `:blocks=<spec>`（上游 main #616）：单索引/`lo..hi`，逗号列表，范围 0..=255。
+/// 校验/规范化 `--lora` 的 `:blocks=<spec>`（tela v0.6.3 #616）：单索引/`lo..hi`，逗号列表，范围 0..=255。
 fn normalize_lora_blocks(raw: &str) -> Result<String, String> {
     let s = raw.trim();
     if s.is_empty() {
@@ -4156,7 +4156,7 @@ fn normalize_lora_blocks(raw: &str) -> Result<String, String> {
     Ok(out.join(","))
 }
 
-/// 格式化 `--lora` spec（含上游 main #616 通用 `:sigma=`/`:blocks=` 门控修饰符）。
+/// 格式化 `--lora` spec（含 tela v0.6.3 #616 通用 `:sigma=`/`:blocks=` 门控修饰符）。
 /// sigma 仅支持 `:branch`（未显式指定时自动用 branch）；blocks 可用于 fold/branch；:ref 不可与二者组合。
 fn format_lora_spec_ex(
     file: &str,
@@ -4382,7 +4382,7 @@ fn push_extra_loras(
             if sigma.is_empty() && blocks.is_empty() {
                 ungated
             } else if !lora_gating {
-                // 上游 main #616（v0.6.2 之后）才支持 LoRA 门控；旧引擎硬冲突并一键清除门控。
+                // tela v0.6.3（#616）起正式支持 LoRA 门控；旧引擎（capability=false）硬冲突并一键清除门控。
                 conflicts.push(v0521_conflict(
                     &format!("extra_lora_gating_unsupported_{}", idx),
                     "L3",
@@ -4517,6 +4517,9 @@ fn is_allowed_extra(v: &str) -> bool {
         "--prefix-noise-aug", "--decode",
         // 注意：--reset 会清空 GUI 已拼好的参数，绝不透传；--one-shot 只放行等号形式。
         "--residency", "--prompt-refs", "--dwd-adapter",
+        // tela v0.6.4：采样动画预览导出（--preview-out）与预览缩放（--preview-scale，自 v0.6.2 起）。
+        // GUI 仍以 HUD 实时预览为主，不自动拼装这两项；专家可在“附加 CLI 参数”里按需透传。
+        "--preview-out", "--preview-scale",
     ];
     if let Some(val) = v.strip_prefix("--decode=") {
         return matches!(val, "on" | "off");
@@ -4529,6 +4532,16 @@ fn is_allowed_extra(v: &str) -> bool {
     }
     if let Some(val) = v.strip_prefix("--prompt-refs=") {
         return !val.is_empty() && !val.starts_with('-');
+    }
+    if let Some(val) = v.strip_prefix("--preview-out=") {
+        return !val.trim().is_empty() && !val.starts_with('-');
+    }
+    if let Some(val) = v.strip_prefix("--preview-scale=") {
+        return val
+            .trim()
+            .parse::<f64>()
+            .map(|x| x.is_finite() && (0.5..=4.0).contains(&x))
+            .unwrap_or(false);
     }
     ALLOWED.contains(&v)
 }
@@ -4743,7 +4756,7 @@ mod tests {
             vae_video_dec_fp16: true, text_w4a16: true, preview_taeh3: true,
             quantize_v2_mixed: true, spectral: true,
             prefix_noise: false, extend_anchor: false,
-            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false,
+            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false, unipc_sampler: false,
             tela_version: "0.5.21".into(),
         }
     }
@@ -4888,6 +4901,14 @@ mod tests {
         crate::hw::TelaCaps { lora_gating: true, ..caps_062() }
     }
 
+    fn caps_063() -> crate::hw::TelaCaps {
+        caps_lora_gating()
+    }
+
+    fn caps_064() -> crate::hw::TelaCaps {
+        crate::hw::TelaCaps { unipc_sampler: true, ..caps_063() }
+    }
+
     #[test]
     fn v062_render_cli_matches_v061_and_never_emits_serve_only_flags() {
         // tela v0.6.2 adds no render flags; serve v2 flags are serve-only and must never leak into render argv.
@@ -4903,6 +4924,31 @@ mod tests {
         for flag in ["--max-connections", "--reactor-shards", "--parse-threads", "--io-threads", "--drain-timeout-s"] {
             assert!(!b.argv.iter().any(|x| x == flag), "serve-only flag 不应出现在 render argv: {}", flag);
         }
+    }
+
+    #[test]
+    fn v064_unipc_sampler_contract_and_spectral_combo() {
+        // tela v0.6.4 新增第 11 个采样器 unipc：普通渲染与 --spectral 组合都必须放行并原样输出。
+        let p = json!({"prompt": "fox", "sampler": "unipc", "steps": 20});
+        let r = compile_with_caps("tela.exe", TaskKind::Video, &p, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert_eq!(arg_val(&r, "--sampler"), Some("unipc"), "argv 应输出 --sampler unipc: {:?}", r.argv);
+        assert!(r.conflicts.is_empty(), "unipc 不应触发冲突: {:?}", r.conflicts);
+        let ps = json!({"prompt": "fox", "sampler": "unipc", "spectral": "on"});
+        let rs = compile_with_caps("tela.exe", TaskKind::Video, &ps, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert_eq!(arg_val(&rs, "--sampler"), Some("unipc"));
+        assert_eq!(arg_val(&rs, "--spectral"), Some("on"));
+        assert!(!rs.conflicts.iter().any(|c| c["id"] == "spectral_invalid_sampler"), "unipc 在 spectral 允许列表内: {:?}", rs.conflicts);
+        // 多步 SDE 仍被 spectral 拒绝（unipc 放行不得放宽既有互斥）。
+        let bad = json!({"prompt": "fox", "sampler": "unipc_sde", "spectral": "on"});
+        let rb = compile_with_caps("tela.exe", TaskKind::Video, &bad, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert!(rb.conflicts.iter().any(|c| c["id"] == "spectral_invalid_sampler"), "仅精确匹配 unipc: {:?}", rb.conflicts);
+        // 0.6.4 新增的 --preview-out 仅作“附加 CLI 参数”经白名单透传，GUI 不自动拼装（实时预览走 HUD）；
+        // 与 0.6.3 的既有参数 argv 保持一致。
+        let p_common = json!({"prompt": "x", "seconds": 5, "residency": "park", "one_shot": "on", "step_cache": "liteca", "spectral": "speed:0.1"});
+        let a = compile_with_caps("tela.exe", TaskKind::Video, &p_common, std::path::Path::new("o.mp4"), 1, 0, &caps_063()).unwrap();
+        let b = compile_with_caps("tela.exe", TaskKind::Video, &p_common, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert_eq!(b.argv, a.argv, "0.6.4 对既有参数渲染命令行不应变化");
+        assert!(b.conflicts.is_empty(), "{:?}", b.conflicts);
     }
 
     #[test]
@@ -5256,6 +5302,28 @@ mod tests {
     }
 
     #[test]
+    fn extra_args_allow_v064_preview_out_and_scale() {
+        assert!(is_allowed_extra("--preview-out"));
+        assert!(is_allowed_extra("--preview-out=C:/tmp/preview.mp4"));
+        assert!(!is_allowed_extra("--preview-out="), "空路径不得放行");
+        assert!(!is_allowed_extra("--preview-out=-x.mp4"), "以 - 开头的取值不得放行");
+        assert!(is_allowed_extra("--preview-scale"));
+        for ok in ["--preview-scale=0.5", "--preview-scale=1", "--preview-scale=1.5", "--preview-scale=4"] {
+            assert!(is_allowed_extra(ok), "{} 应放行", ok);
+        }
+        for bad in ["--preview-scale=0.4", "--preview-scale=4.5", "--preview-scale=abc", "--preview-scale=", "--preview-scale=nan"] {
+            assert!(!is_allowed_extra(bad), "{} 应被白名单拒绝", bad);
+        }
+        let p = json!({"prompt": "x", "extra_args": "--preview-out C:/tmp/p.mp4 --preview-scale=1.5 --preview-scale=9 --preview-out= --evil-flag"});
+        let r = compile_with_caps("tela.exe", TaskKind::Video, &p, std::path::Path::new("o.mp4"), 1, 0, &caps_064()).unwrap();
+        assert!(r.argv.windows(2).any(|w| w[0] == "--preview-out" && w[1] == "C:/tmp/p.mp4"), "独立值形式应透传: {:?}", r.argv);
+        assert!(r.argv.iter().any(|a| a == "--preview-scale=1.5"));
+        assert!(!r.argv.iter().any(|a| a == "--preview-scale=9"), "越界 scale 必须丢弃: {:?}", r.argv);
+        assert!(!r.argv.iter().any(|a| a == "--preview-out="), "空路径必须丢弃: {:?}", r.argv);
+        assert!(!r.argv.iter().any(|a| a == "--evil-flag"));
+    }
+
+    #[test]
     fn compile_thin_wrapper_reads_caps_from_params() {
         let p = json!({"guidance": "7.5", "cfg": 5.0, "_tela_caps": serde_json::to_value(caps_all()).unwrap()});
         let r = compile("tela.exe", TaskKind::Video, &p, std::path::Path::new("o.mp4"), 1, 0).unwrap();
@@ -5328,7 +5396,7 @@ mod tests {
             vae_video_dec_fp16: true, text_w4a16: true, preview_taeh3: true,
             quantize_v2_mixed: true, spectral: false,
             prefix_noise: false, extend_anchor: false,
-            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false,
+            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false, unipc_sampler: false,
             tela_version: "0.5.22".into(),
         }
     }
@@ -5463,7 +5531,7 @@ mod tests {
             vae_video_dec_fp16: true, text_w4a16: true, preview_taeh3: true,
             quantize_v2_mixed: true, spectral: true,
             prefix_noise: false, extend_anchor: false,
-            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false,
+            latent_spark_warmup: false, residency: false, one_shot: false, lora_gating: false, unipc_sampler: false,
             tela_version: "0.5.23".into(),
         }
     }
@@ -5640,8 +5708,8 @@ mod tests {
             );
             assert_eq!(arg_val(&r, "--spectral"), Some("on"));
         }
-        // 允许的采样器与无冲突组合
-        for sp in ["lcm", "euler", "piflow", "res_multistep", "dpmpp_2m", "auto"] {
+        // 允许的采样器与无冲突组合（v0.6.4 起含 unipc）
+        for sp in ["lcm", "euler", "piflow", "res_multistep", "dpmpp_2m", "unipc", "auto"] {
             let p = json!({"prompt": "fox", "spectral": "on", "sampler": sp});
             let r = compile_with_caps("tela.exe", TaskKind::Video, &p, out, 1, 0, &caps_0523()).unwrap();
             assert!(!r.conflicts.iter().any(|c| c["hard"] == true), "sampler={} conflicts={:?}", sp, r.conflicts);
@@ -5670,6 +5738,7 @@ mod tests {
             residency: false,
             one_shot: false,
             lora_gating: false,
+            unipc_sampler: false,
             tela_version: "0.5.21".into(),
         }
     }

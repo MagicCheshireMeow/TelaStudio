@@ -4,7 +4,7 @@
   <img src="studio/static/assets/logo.png" width="112" alt="Tela Studio logo" />
 </p>
 
-[![Release](https://img.shields.io/badge/Release-v0.6.2-2563EB)](https://github.com/MagicCheshireMeow/TelaStudio/releases)
+[![Release](https://img.shields.io/badge/Release-v0.6.4-2563EB)](https://github.com/MagicCheshireMeow/TelaStudio/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-10B981)](#下载与运行)
 [![Engine](https://img.shields.io/badge/Engine-sfumato--ai%2Ftela-111827)](https://github.com/sfumato-ai/tela)
 
